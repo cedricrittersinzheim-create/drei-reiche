@@ -38,6 +38,12 @@
     "attack_radius": 20, "spacing": 5, "vision_margin": 9, "soldier_vision": 4,
     "max_level": 5, "border_level": 5, "interior_level": 1, "max_reserve": 50, "reserve": 5
   },
+  "shipping": {
+    "step_ticks": 12, "capacity": 40, "load_ticks": 10, "vision_radius": 7, "harbor_radius": 8,
+    "default_ships": 2, "max_ships": 12, "spare_settlers": 4, "harbor_guard": 2,
+    "settle": {"settlers": 5, "wares": {"bretter": 6, "steine": 3}},
+    "explore_legs": 14, "raid_max": 24, "raid_gather_ticks": 3000, "landing_radius": 16
+  },
   "road": {"walk_ticks": 24, "uphill_ticks": 15, "max_step": 4, "max_edges": 40},
   "transport": {
     "flag_capacity": 8, "lost_after_ticks": 2400, "source_interval_ticks": 40, "source_max_waiting": 4,

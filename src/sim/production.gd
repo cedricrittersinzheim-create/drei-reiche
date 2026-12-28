@@ -2,12 +2,14 @@ class_name Production
 extends RefCounted
 ## Entscheidet, was ein Betrieb im Haus als Nächstes herstellt und woran es hakt.
 
-enum Obstacle { NONE, INPUT, LIMIT, NO_ORDER, NO_DEPOSIT }
+enum Obstacle { NONE, INPUT, LIMIT, NO_ORDER, NO_DEPOSIT, ENOUGH_SHIPS }
 
 var transport: Transport
 var houses: Houses
 var map: WorldMap
 var data: GameData
+## Schiffe je Spieler; Shipping hält die Zahl aktuell.
+var ships: PackedInt32Array = PackedInt32Array()
 
 
 func _init(goods: Transport) -> void:
@@ -15,6 +17,7 @@ func _init(goods: Transport) -> void:
 	houses = goods.houses
 	map = goods.map
 	data = goods.data
+	ships.resize(goods.created.size())
 
 
 func obstacle(building: Building) -> int:
@@ -24,6 +27,9 @@ func obstacle(building: Building) -> int:
 	if work.makes_tools:
 		if next_tool(building.player) == Building.NOTHING:
 			return Obstacle.NO_ORDER
+	elif work.ship_parts > 0:
+		if ships[building.player] >= houses.settings[building.player].ships:
+			return Obstacle.ENOUGH_SHIPS
 	elif not work.outputs.is_empty() and is_enough(building.player, _next_output(building, work)):
 		return Obstacle.LIMIT
 	for input: GameData.InputDef in work.inputs:
@@ -41,6 +47,8 @@ func start(building: Building) -> bool:
 		building.product = next_tool(building.player)
 	elif work.makes_animals:
 		building.product = Building.ANIMAL
+	elif work.ship_parts > 0:
+		building.product = Building.SHIP
 	else:
 		building.product = _next_output(building, work)
 	for input: GameData.InputDef in work.inputs:

@@ -46,6 +46,10 @@ var next_settler_id: int = 1
 var next_building_id: int = 1
 ## Meldungen des laufenden Takts für die Oberfläche.
 var notices: Array[Notice] = []
+## Werften, die in diesem Takt ein Schiff vollendet haben.
+var launches: Array[Building] = []
+## Soldaten am Ufer, die an Bord ihres Schiffs gehen.
+var boarding: Array[Settler] = []
 
 var _seed: int
 var _tick: int = 0
@@ -132,7 +136,7 @@ func place_headquarters(node: int, player: int) -> void:
 		transport.created[player][type] += building.stock[type]
 	# Der Lagerarbeiter wohnt schon dort.
 	building.settlers -= 1
-	building.crew = _employ(building, node, Settler.Job.PORTER)
+	building.crew = employ(building, node, Settler.Job.PORTER)
 	settlers[building.crew].task = Settler.Task.INSIDE
 	transport.sites_changed()
 
@@ -148,6 +152,11 @@ func remove(id: int) -> void:
 	for type: int in data.wares.size():
 		for i: int in building.stock[type]:
 			transport.count_loss(building.player, type, building.node)
+	for unit: Vector2i in building.packed:
+		if unit.x >= 0:
+			transport.count_loss(building.player, unit.x, building.node)
+		else:
+			admit(building, unit.x)
 	houses.all.erase(id)
 	# Wer hier wohnte, sucht sich ein anderes Lager.
 	for i: int in building.settlers + building.animals:
@@ -223,7 +232,7 @@ func _recruit(player: int, stores: Array[Building]) -> void:
 	for building: Building in houses.all.values():
 		if building.player != player or building.crew != 0:
 			continue
-		var job: int = _needed_job(building)
+		var job: int = needed_job(building)
 		if job < 0:
 			continue
 		var tool: int = houses.def_of(building).work.tool if job == Settler.Job.WORKER else Settler.NOTHING
@@ -231,7 +240,7 @@ func _recruit(player: int, stores: Array[Building]) -> void:
 			func(candidate: Building) -> bool: return candidate.settlers > 0 and (tool < 0 or candidate.stock[tool] > 0))
 		if store != null:
 			store.settlers -= 1
-			building.crew = _employ(building, store.node, job)
+			building.crew = employ(building, store.node, job)
 			_hand_tool(store, settlers[building.crew], tool)
 		elif tool >= 0 and _tick >= building.quiet_until and houses.stored(player, tool) == 0 and is_connected_to(building, stores):
 			building.quiet_until = _tick + NOTICE_PAUSE
@@ -269,7 +278,7 @@ func is_connected_to(building: Building, stores: Array[Building]) -> bool:
 	return false
 
 
-func _needed_job(building: Building) -> int:
+func needed_job(building: Building) -> int:
 	match building.phase:
 		Building.Phase.LEVELING:
 			return Settler.Job.LEVELER
@@ -296,7 +305,7 @@ func _hire_for_road(segment: RoadSegment, job: int, stores: Array[Building]) -> 
 	return register(settler)
 
 
-func _employ(building: Building, from_node: int, job: int) -> int:
+func employ(building: Building, from_node: int, job: int) -> int:
 	var settler: Settler = Settler.create(building.player, job, from_node)
 	settler.house = building.id
 	return register(settler)
@@ -469,6 +478,14 @@ func _travel(settler: Settler) -> void:
 		route = route_to_house(settler.node(), building)
 		if route.is_empty():
 			building.crew = 0
+	elif settler.target != 0:
+		# Reisende zum Hafen
+		var harbor: Building = houses.all.get(settler.target)
+		if harbor != null and settler.node() == harbor.node:
+			check_in(settler, harbor)
+			return
+		if harbor != null:
+			route = route_to_house(settler.node(), harbor)
 	elif settler.job == Settler.Job.GEOLOGIST:
 		if settler.node() == settler.flag:
 			_walk_to_sample(settler)
@@ -500,22 +517,39 @@ func _go_home(settler: Settler) -> void:
 	if map.object_kind[settler.node()] == WorldMap.Obj.BUILDING:
 		var building: Building = houses.all[map.object_ref[settler.node()]]
 		if building.player == settler.player and houses.is_storage(building):
-			if settler.job == Settler.Job.PACK_ANIMAL:
-				building.animals += 1
-			elif settler.job == Settler.Job.SOLDIER:
-				building.soldiers.resize(data.ranks.size())
-				building.soldiers[settler.rank] += 1
-			else:
-				building.settlers += 1
-				if settler.tool != Settler.NOTHING:
-					building.stock[settler.tool] += 1
-			settlers.erase(settler.id)
+			check_in(settler, building)
 			return
 	var route: PackedInt32Array = _route_home(settler)
 	if route.is_empty():
 		settler.timer = LOST_WAIT
 	else:
 		settler.walk(route, Settler.Task.HOME)
+
+
+## Der Siedler ist im Lager und zählt nun zu dessen Bewohnern.
+func check_in(settler: Settler, building: Building) -> void:
+	if settler.job == Settler.Job.PACK_ANIMAL:
+		admit(building, Ship.ANIMAL)
+	elif settler.job == Settler.Job.SOLDIER:
+		admit(building, Ship.SOLDIER - settler.rank)
+	else:
+		admit(building, Ship.PERSON)
+		if settler.tool != Settler.NOTHING:
+			building.stock[settler.tool] += 1
+	settlers.erase(settler.id)
+
+
+## Nimmt eine Ware oder einen Ankömmling ins Lager auf; Arten siehe Ship.
+func admit(building: Building, kind: int) -> void:
+	if kind >= 0:
+		building.stock[kind] += 1
+	elif kind == Ship.ANIMAL:
+		building.animals += 1
+	elif kind == Ship.PERSON:
+		building.settlers += 1
+	else:
+		building.soldiers.resize(data.ranks.size())
+		building.soldiers[Ship.rank_of(kind)] += 1
 
 
 ## Entlässt einen Siedler. Was er in der Hand hat, geht verloren.
@@ -531,6 +565,7 @@ func send_home(settler: Settler) -> void:
 	settler.target = 0
 	settler.origin = 0
 	settler.foe = 0
+	settler.ship = 0
 	settler.timer = 0
 	settler.task = Settler.Task.HOME
 	settler.forget_trail()
@@ -579,6 +614,12 @@ func _work_inside(settler: Settler, building: Building) -> void:
 func _finish_product(settler: Settler, building: Building) -> void:
 	var type: int = building.product
 	building.product = Building.NOTHING
+	if type == Building.SHIP:
+		map.touch(building.node)
+		if building.cycles >= houses.def_of(building).work.ship_parts:
+			building.cycles = 0
+			launches.append(building)
+		return
 	if type == Building.ANIMAL:
 		var animal: Settler = Settler.create(building.player, Settler.Job.PACK_ANIMAL, building.node)
 		animal.task = Settler.Task.HOME

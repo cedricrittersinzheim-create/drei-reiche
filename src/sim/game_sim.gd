@@ -25,6 +25,7 @@ var economy: Economy
 var forest: Forest
 var territory: Territory
 var military: Military
+var shipping: Shipping
 ## Computergegner. Wer fehlt, wird von einem Menschen gespielt oder bleibt untätig.
 var ai: Array[AiPlayer] = []
 var vision: Array[Vision] = []
@@ -79,6 +80,7 @@ func start_systems(players: int) -> void:
 	economy = Economy.new(transport, forest, map_seed)
 	territory = Territory.new(economy, vision)
 	military = Military.new(territory, map_seed)
+	shipping = Shipping.new(military)
 
 
 func choose_peoples(ids: Array[StringName]) -> void:
@@ -99,6 +101,8 @@ func check_placement(node: int, player: int, id: StringName) -> int:
 	if def == null:
 		return BuildRules.Reason.FOREIGN_BUILDING
 	var reason: int = rules.check_building(node, player, def.size)
+	if reason == BuildRules.Reason.OK and def.coast and shipping.routes.anchor_of(node) == HexGrid.NONE:
+		return BuildRules.Reason.NO_COAST
 	if reason == BuildRules.Reason.OK and def.military != null:
 		for building: Building in buildings.values():
 			var other: GameData.BuildingDef = transport.houses.def_of(building)
@@ -131,6 +135,7 @@ func step() -> void:
 	transport.step(tick)
 	economy.step(tick)
 	military.step(tick)
+	shipping.step(tick)
 	economy.take_in_dismissed()
 	_report_losses()
 	for notice: Economy.Notice in economy.notices:
@@ -212,8 +217,18 @@ func _execute(command: SimCommand) -> void:
 			_send_geologist(command)
 		SimCommand.Kind.SET_STOCK_LIMIT, SimCommand.Kind.SET_TOOL_TARGET, SimCommand.Kind.SET_SHARE:
 			_change_setting(command)
-		SimCommand.Kind.ATTACK:
+		SimCommand.Kind.ATTACK, SimCommand.Kind.RAID:
 			_attack(command)
+		SimCommand.Kind.SET_SHIPS:
+			transport.houses.settings[command.player].ships = clampi(command.value, 0, data.max_ships)
+		SimCommand.Kind.SETTLE:
+			_report_order(command, "Eine Expedition wird ausgerüstet", shipping.settle(command.player, command.node))
+		SimCommand.Kind.EXPLORE_SEA:
+			_report_order(command, "Ein Schiff erkundet das Meer", shipping.explore(command.player, buildings.get(_house_at(command.node))))
+		SimCommand.Kind.CANCEL_VOYAGE:
+			var harbor: Building = buildings.get(_house_at(command.node))
+			if harbor != null and harbor.player == command.player and shipping.cancel(harbor):
+				_report(command, "Die Fahrt ist abgesagt", false)
 		SimCommand.Kind.SET_COINS:
 			var house: Building = buildings.get(_house_at(command.node))
 			if house != null and house.player == command.player and transport.houses.def_of(house).military != null:
@@ -237,8 +252,15 @@ func _attack(command: SimCommand) -> void:
 			or vision[command.player].state_of(target.node) == Vision.State.UNKNOWN:
 		_report(command, "Hier steht kein gegnerisches Militärgebäude", true)
 		return
-	var problem: String = military.attack(command.player, target, command.value)
-	_report(command, "Der Angriff beginnt" if problem.is_empty() else problem, not problem.is_empty())
+	if command.kind == SimCommand.Kind.RAID:
+		_report_order(command, "Soldaten sammeln sich am Hafen", shipping.raid(command.player, target, command.value))
+	else:
+		_report_order(command, "Der Angriff beginnt", military.attack(command.player, target, command.value))
+
+
+## problem: Hinderungsgrund oder leer.
+func _report_order(command: SimCommand, success: String, problem: String) -> void:
+	_report(command, success if problem.is_empty() else problem, not problem.is_empty())
 
 
 func _send_geologist(command: SimCommand) -> void:
@@ -246,8 +268,7 @@ func _send_geologist(command: SimCommand) -> void:
 	if flag == null or flag.player != command.player:
 		_report(command, "Dafür ist eine eigene Flagge nötig", true)
 		return
-	var problem: String = economy.send_geologist(command.node, command.player)
-	_report(command, "Ein Geologe ist unterwegs" if problem.is_empty() else problem, not problem.is_empty())
+	_report_order(command, "Ein Geologe ist unterwegs", economy.send_geologist(command.node, command.player))
 
 
 func _change_setting(command: SimCommand) -> void:
@@ -418,6 +439,7 @@ func to_dict() -> Dictionary:
 		"transport": transport.to_dict(),
 		"economy": economy.to_dict(),
 		"military": military.to_dict(),
+		"shipping": shipping.to_dict(),
 		"ai": ai.map(func(brain: AiPlayer) -> Array: return brain.to_array()),
 	}
 
@@ -453,6 +475,8 @@ static func from_dict(game_data: GameData, source: Dictionary) -> GameSim:
 	sim.territory = Territory.new(sim.economy, sim.vision)
 	sim.military = Military.new(sim.territory, sim.map_seed)
 	sim.military.restore(source["military"])
+	sim.shipping = Shipping.new(sim.military)
+	sim.shipping.restore(source["shipping"])
 	for entry: Array in source["ai"]:
 		sim.ai.append(AiPlayer.from_array(sim, entry))
 	return sim

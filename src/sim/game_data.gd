@@ -34,6 +34,8 @@ class WorkDef:
 	var outputs: PackedInt32Array = PackedInt32Array()
 	var makes_tools: bool = false
 	var makes_animals: bool = false
+	## Eine Werft: So viele Arbeitsgänge ergeben ein Schiff.
+	var ship_parts: int = 0
 	## WorldMap.Deposit eines Bergwerks.
 	var deposit: int = 0
 	## So viele Felder legt ein Hof höchstens an.
@@ -69,6 +71,8 @@ class BuildingDef:
 	var storage: bool = false
 	## Steht von Anfang an und kann weder gebaut noch abgerissen werden.
 	var headquarters: bool = false
+	## Muss am Ufer eines schiffbaren Gewässers stehen.
+	var coast: bool = false
 	## Völker, die es bauen; leer = alle.
 	var peoples: Array[StringName] = []
 
@@ -159,6 +163,27 @@ var max_height: int
 var sea_level: int
 var harbor_coast_radius: int
 var harbor_min_water: int
+var ship_step: int
+var ship_capacity: int
+## Abstand zwischen zwei Lasten auf dem Steg.
+var ship_load: int
+var ship_vision: int
+## So weit reicht das Land eines Hafens, den eine Expedition gründet.
+var harbor_radius: int
+var default_ships: int
+var max_ships: int
+## So viele freie Siedler hält jeder Landesteil jenseits des Meeres vor.
+var spare_settlers: int
+## Wache eines Hafens, der Land hält.
+var harbor_guard: int
+var settle_people: int
+## Zusätzlich zu den Baukosten des Hafens.
+var settle_wares: PackedInt32Array = PackedInt32Array()
+var explore_legs: int
+var raid_max: int
+var raid_gather: int
+## So weit vom Ziel dürfen Soldaten an Land gehen.
+var landing_radius: int
 var start_territory_radius: int
 var start_settlers: int
 var start_pack_animals: int
@@ -346,6 +371,7 @@ func _parse_rules(source: Dictionary) -> void:
 			start_wares[type] = _integer(stock, id, "rules.start.wares", 0, 10000)
 	start_soldiers = _integer(start, "soldiers", "rules.start", 1, 10000)
 	_parse_military(_entry(source.get("military"), "rules.military"))
+	_parse_shipping(_entry(source.get("shipping"), "rules.shipping"))
 	var construction: Dictionary = _entry(source.get("construction"), "rules.construction")
 	level_ticks = _integer(construction, "level_ticks", "rules.construction", 1, 100000)
 	build_ticks = _integer(construction, "build_ticks", "rules.construction", 1, 100000)
@@ -419,6 +445,32 @@ func _parse_rules(source: Dictionary) -> void:
 		errors.append("rules.landscapes: Es müssen genau %d sein." % LANDSCAPES.size())
 	if map_sizes.is_empty():
 		errors.append("rules.map_sizes: Mindestens eine Kartengröße nötig.")
+
+
+func _parse_shipping(source: Dictionary) -> void:
+	var path: String = "rules.shipping"
+	ship_step = _integer(source, "step_ticks", path, 1, 1000)
+	ship_capacity = _integer(source, "capacity", path, 1, 1000)
+	ship_load = _integer(source, "load_ticks", path, 1, 1000)
+	ship_vision = _integer(source, "vision_radius", path, 1, 30)
+	harbor_radius = _integer(source, "harbor_radius", path, 3, 30)
+	max_ships = _integer(source, "max_ships", path, 1, 100)
+	default_ships = _integer(source, "default_ships", path, 0, max_ships)
+	spare_settlers = _integer(source, "spare_settlers", path, 0, 100)
+	harbor_guard = _integer(source, "harbor_guard", path, 0, 100)
+	var settle: Dictionary = _entry(source.get("settle"), path + ".settle")
+	# Einer baut, einer wird Lagerarbeiter.
+	settle_people = _integer(settle, "settlers", path + ".settle", 2, 100)
+	settle_wares.resize(wares.size())
+	var extra: Dictionary = _entry(settle.get("wares"), path + ".settle.wares")
+	for id: String in extra:
+		var type: int = _ware(id, id, path + ".settle.wares")
+		if type >= 0:
+			settle_wares[type] = _integer(extra, id, path + ".settle.wares", 0, ship_capacity)
+	explore_legs = _integer(source, "explore_legs", path, 1, 1000)
+	raid_max = _integer(source, "raid_max", path, 1, ship_capacity)
+	raid_gather = _integer(source, "raid_gather_ticks", path, 1, 1000000)
+	landing_radius = _integer(source, "landing_radius", path, 2, 40)
 
 
 func _parse_military(source: Dictionary) -> void:
@@ -496,6 +548,9 @@ func _parse_building(entry: Dictionary, prefix: String) -> BuildingDef:
 			def.cost[StringName(ware)] = amount
 	def.storage = _flag(entry, "storage", path)
 	def.headquarters = _flag(entry, "headquarters", path)
+	def.coast = _flag(entry, "coast", path) or def.size == BuildRules.BuildClass.HARBOR
+	if def.size == BuildRules.BuildClass.HARBOR and not def.storage:
+		errors.append("%s: Ein Hafen muss zugleich Lager sein." % path)
 	if entry.has("peoples"):
 		for people_id: Variant in _array(entry, "peoples", path):
 			def.peoples.append(StringName(str(people_id)))
@@ -612,9 +667,12 @@ func _parse_work(source: Dictionary, path: String) -> WorkDef:
 			errors.append("%s: '%s' ist kein Werkzeug." % [path, wares[work.tool].name])
 	work.makes_tools = _flag(source, "output_tools", path)
 	work.makes_animals = _flag(source, "output_animal", path)
+	if source.has("output_ship"):
+		work.ship_parts = _integer(source, "output_ship", path, 1, 1000)
 	if source.has("outputs"):
 		work.outputs = _ware_list(source, "outputs", path)
-	var kinds: int = (0 if work.outputs.is_empty() else 1) + (1 if work.makes_tools else 0) + (1 if work.makes_animals else 0)
+	var kinds: int = (0 if work.outputs.is_empty() else 1) + (1 if work.makes_tools else 0) + (1 if work.makes_animals else 0) \
+			+ (1 if work.ship_parts > 0 else 0)
 	if kinds != (0 if work.action == "plant" else 1):
 		errors.append("%s: Genau eine Art von Erzeugnis nötig, beim Pflanzen keine." % path)
 	if work.is_indoor():

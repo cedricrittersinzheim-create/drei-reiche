@@ -6,7 +6,8 @@ extends RefCounted
 enum Kind { PLACE_FLAG, PLACE_BUILDING, DEMOLISH, DEV_ADD_SCOUT, DEV_REMOVE_SCOUTS,
 	BUILD_ROAD, SET_TRANSPORT_RANK, DEV_SET_SOURCE, DEV_SET_SINK, DEV_CLEAR_DEPOT,
 	SEND_GEOLOGIST, SET_STOCK_LIMIT, SET_TOOL_TARGET, SET_SHARE,
-	ATTACK, SET_COINS, SET_MILITARY }
+	ATTACK, SET_COINS, SET_MILITARY,
+	SET_SHIPS, SETTLE, EXPLORE_SEA, CANCEL_VOYAGE, RAID }
 
 var kind: int
 var player: int
@@ -18,6 +19,8 @@ var path: PackedInt32Array = PackedInt32Array()
 ## BUILD_ROAD: 1 = Flaggen entlang der Straße. SET_TRANSPORT_RANK: neuer Rang, 0 = zuerst.
 ## SET_STOCK_LIMIT: Obergrenze, -1 = keine. SET_TOOL_TARGET, SET_SHARE: gewünschter Wert.
 ## ATTACK: Zahl der Soldaten. SET_COINS: 1 = Münzen annehmen.
+## SET_SHIPS: gewünschte Zahl der Schiffe. SETTLE: node ist der Bauplatz.
+## EXPLORE_SEA, CANCEL_VOYAGE: node ist der Hafen. RAID: Zahl der Soldaten.
 ## SET_MILITARY: Wert zur Vorgabe "border", "interior" oder "reserve".
 var value: int = 0
 

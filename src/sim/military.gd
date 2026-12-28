@@ -94,7 +94,7 @@ func _recruit(player: int) -> void:
 
 
 ## Soldaten, die gerade in das Gebäude unterwegs sind, je Gebäude.
-func _arriving() -> Dictionary[int, int]:
+func arriving() -> Dictionary[int, int]:
 	var result: Dictionary[int, int] = {}
 	for settler: Settler in economy.settlers.values():
 		if settler.job == Settler.Job.SOLDIER and settler.task == Settler.Task.TRAVEL:
@@ -129,22 +129,22 @@ func _staff_buildings(player: int) -> void:
 	var stores: Array[Building] = houses.storages(player)
 	if stores.is_empty():
 		return
-	var arriving: Dictionary[int, int] = _arriving()
+	var expected: Dictionary[int, int] = arriving()
 	for building: Building in houses.all.values():
 		if building.player != player or building.phase != Building.Phase.DONE or houses.def_of(building).military == null:
 			continue
 		var wanted: int = wanted_soldiers(building)
 		var present: int = building.garrison.size() + (1 if building.guard != 0 else 0)
-		if present + arriving.get(building.id, 0) < wanted:
+		if present + expected.get(building.id, 0) < wanted:
 			var store: Building = economy.nearest(stores, houses.flag_of(building),
 				func(candidate: Building) -> bool: return houses.soldier_count(candidate) > 0)
 			if store != null:
 				# An die Grenze gehen die Besten, ins Hinterland die Neuen.
-				_send(store, _take(store, is_at_border(building)), building)
+				_march_to(store, take_soldier(store, is_at_border(building)), building)
 			elif building.holds_land and (_tick / PLAN_INTERVAL + building.id) % MARCH_PLANS == 0 and not economy.is_connected_to(building, stores):
-				_send_on_foot(stores, building, wanted - present - arriving.get(building.id, 0))
+				_send_on_foot(stores, building, wanted - present - expected.get(building.id, 0))
 		elif present > wanted and building.garrison.size() > 1 and building.besieger == 0 and economy.is_connected_to(building, stores):
-			var leaver: Settler = Settler.soldier(player, building.node, _take(building, false))
+			var leaver: Settler = Settler.soldier(player, building.node, take_soldier(building, false))
 			economy.register(leaver)
 			economy.send_home(leaver)
 
@@ -159,17 +159,22 @@ func _send_on_foot(stores: Array[Building], building: Building, count: int) -> v
 	if from == null or _walk_route(from.node, houses.flag_of(building)).is_empty():
 		return
 	for i: int in mini(count, houses.soldier_count(from)):
-		_send(from, _take(from, is_at_border(building)), building)
+		_march_to(from, take_soldier(from, is_at_border(building)), building)
 
 
-func _send(from: Building, state: Vector2i, to: Building) -> void:
+## Schickt den besten Soldaten eines Lagers in ein anderes.
+func transfer(from: Building, to: Building) -> void:
+	_march_to(from, take_soldier(from, true), to)
+
+
+func _march_to(from: Building, state: Vector2i, to: Building) -> void:
 	var soldier: Settler = Settler.soldier(from.player, from.node, state)
 	soldier.target = to.id
 	economy.register(soldier)
 
 
 ## Nimmt den stärksten oder schwächsten Soldaten aus dem Gebäude.
-func _take(building: Building, strongest: bool) -> Vector2i:
+func take_soldier(building: Building, strongest: bool) -> Vector2i:
 	if not building.garrison.is_empty():
 		var best: Vector2i = building.garrison[0]
 		for state: Vector2i in building.garrison:
@@ -204,7 +209,7 @@ func _care_for_garrisons() -> void:
 		building.training = 0
 		building.stock[data.coin] -= 1
 		transport.used[building.player][data.coin] += 1
-		var state: Vector2i = _take(building, false)
+		var state: Vector2i = take_soldier(building, false)
 		var gain: int = data.ranks[state.x + 1].health - data.ranks[state.x].health
 		building.garrison.append(Vector2i(state.x + 1, state.y + gain))
 
@@ -265,7 +270,7 @@ func attack(player: int, target: Building, count: int) -> String:
 				best_rank = rank
 		if best == null:
 			break
-		var soldier: Settler = Settler.soldier(player, best.node, _take(best, true))
+		var soldier: Settler = Settler.soldier(player, best.node, take_soldier(best, true))
 		soldier.task = Settler.Task.MARCH
 		soldier.target = target.id
 		soldier.origin = best.id
@@ -307,6 +312,8 @@ func _step_soldier(settler: Settler) -> void:
 			_exchange_blows(settler)
 		Settler.Task.RETREAT:
 			_return_inside(settler)
+		Settler.Task.BOARD:
+			_board(settler)
 
 
 func _target_of(settler: Settler) -> Building:
@@ -319,12 +326,16 @@ func _travel(settler: Settler) -> void:
 	if building == null or building.player != settler.player:
 		_dismiss(settler)
 		return
+	if settler.node() == building.node and houses.is_storage(building):
+		vision[settler.player].remove_source(SIGHT_ID_BASE + settler.id)
+		economy.check_in(settler, building)
+		return
 	if settler.node() == building.node:
 		var present: int = building.garrison.size() + (1 if building.guard != 0 else 0)
 		if present < houses.def_of(building).military.soldiers:
 			_move_in(settler, building)
 		else:
-			economy.send_home(settler)
+			_leave(settler)
 		return
 	var route: PackedInt32Array = economy.route_to_house(settler.node(), building)
 	if route.is_empty():
@@ -332,14 +343,14 @@ func _travel(settler: Settler) -> void:
 		if not route.is_empty():
 			route.append(building.node)
 	if route.is_empty():
-		economy.send_home(settler)
+		_leave(settler)
 	else:
 		settler.walk(route, Settler.Task.TRAVEL)
 
 
 func _move_in(settler: Settler, building: Building) -> void:
 	building.garrison.append(Vector2i(settler.rank, settler.health))
-	_erase(settler)
+	erase(settler)
 	if not building.holds_land:
 		territory.claim(building)
 		economy.tell(building, "%s ist besetzt" % houses.def_of(building).name, false)
@@ -361,19 +372,41 @@ func _walk_route(from: int, to: int) -> PackedInt32Array:
 
 ## Der Kampf ist vorbei: ins eroberte Haus, zurück nach Hause oder ins Lager.
 func _dismiss(settler: Settler) -> void:
-	var arriving: Dictionary[int, int] = _arriving()
-	arriving[settler.target] = arriving.get(settler.target, 0) - (1 if settler.task == Settler.Task.TRAVEL else 0)
+	var expected: Dictionary[int, int] = arriving()
+	expected[settler.target] = expected.get(settler.target, 0) - (1 if settler.task == Settler.Task.TRAVEL else 0)
 	for id: int in [settler.target, settler.origin]:
 		var building: Building = houses.all.get(id)
 		if building == null or building.player != settler.player or houses.def_of(building).military == null:
 			continue
-		if building.garrison.size() + arriving.get(id, 0) + (1 if building.guard != 0 else 0) < houses.def_of(building).military.soldiers:
+		if building.garrison.size() + expected.get(id, 0) + (1 if building.guard != 0 else 0) < houses.def_of(building).military.soldiers:
 			settler.target = id
 			settler.origin = 0
 			settler.foe = 0
 			settler.task = Settler.Task.TRAVEL
 			return
-	economy.send_home(settler)
+	_leave(settler)
+
+
+## Zurück zum Schiff, das am Ufer wartet, sonst ins nächste Lager.
+func _leave(settler: Settler) -> void:
+	if settler.ship == 0:
+		economy.send_home(settler)
+		return
+	settler.target = 0
+	settler.origin = 0
+	settler.foe = 0
+	settler.task = Settler.Task.BOARD
+
+
+func _board(settler: Settler) -> void:
+	if settler.node() == settler.flag:
+		economy.boarding.append(settler)
+		return
+	var route: PackedInt32Array = _walk_route(settler.node(), settler.flag)
+	if route.is_empty():
+		economy.send_home(settler)
+	else:
+		settler.walk(route, Settler.Task.BOARD)
 
 
 func _march(settler: Settler) -> void:
@@ -437,7 +470,7 @@ func _challenge(settler: Settler, building: Building) -> void:
 	if houses.soldier_count(building) == 0:
 		settler.walk(PackedInt32Array([gate, building.node]), Settler.Task.STORM)
 		return
-	var guard: Settler = Settler.soldier(building.player, building.node, _take(building, true))
+	var guard: Settler = Settler.soldier(building.player, building.node, take_soldier(building, true))
 	guard.target = building.id
 	guard.foe = settler.id
 	economy.register(guard)
@@ -470,7 +503,7 @@ func _exchange_blows(guard: Settler) -> void:
 	if hit.health > 0:
 		return
 	fallen[hit.player] += 1
-	_erase(hit)
+	erase(hit)
 	if hit == guard:
 		building.guard = 0
 		attacker.foe = 0
@@ -492,7 +525,7 @@ func _return_inside(guard: Settler) -> void:
 		building.garrison.append(Vector2i(guard.rank, guard.health))
 	else:
 		building.soldiers[guard.rank] += 1
-	_erase(guard)
+	erase(guard)
 
 
 func _storm(settler: Settler) -> void:
@@ -504,8 +537,9 @@ func _storm(settler: Settler) -> void:
 	var loser: int = building.player
 	var name: String = houses.def_of(building).name
 	economy.tell_at(loser, building.node, "%s verloren" % name, true)
-	economy.tell_at(settler.player, building.node, "%s %s" % [name, "zerstört" if houses.def_of(building).headquarters else "erobert"], false)
-	if houses.def_of(building).headquarters:
+	var falls: bool = houses.def_of(building).military == null
+	economy.tell_at(settler.player, building.node, "%s %s" % [name, "zerstört" if falls else "erobert"], false)
+	if falls:
 		territory.raze(building.id)
 		_dismiss(settler)
 	else:
@@ -515,11 +549,11 @@ func _storm(settler: Settler) -> void:
 			if other.target == old_id and other.task == Settler.Task.MARCH:
 				other.target = building.id
 		building.garrison.append(Vector2i(settler.rank, settler.health))
-		_erase(settler)
+		erase(settler)
 	check_defeat(loser)
 
 
-func _erase(settler: Settler) -> void:
+func erase(settler: Settler) -> void:
 	vision[settler.player].remove_source(SIGHT_ID_BASE + settler.id)
 	economy.settlers.erase(settler.id)
 
@@ -571,7 +605,7 @@ func _give_up(settler: Settler) -> void:
 		transport.stop_expecting(settler.load_house, settler.load)
 	if settler.tool != Settler.NOTHING:
 		transport.count_loss(settler.player, settler.tool, settler.node())
-	_erase(settler)
+	erase(settler)
 
 
 #endregion

@@ -7,6 +7,7 @@ enum Phase { LEVELING, CONSTRUCTION, DONE }
 
 const NOTHING: int = -1
 const ANIMAL: int = -2
+const SHIP: int = -4
 
 var id: int
 var type: StringName
@@ -46,6 +47,8 @@ var training: int = 0
 ## Angreifer am Tor und Verteidiger, der ihm entgegentritt; 0 = keiner.
 var besieger: int = 0
 var guard: int = 0
+## Hafen: gepackte Fracht, siehe Ship.cargo.
+var packed: Array[Vector2i] = []
 ## Waren je Art, die hierher unterwegs sind. Ergibt sich beim Laden neu.
 var coming: PackedInt32Array = PackedInt32Array()
 
@@ -64,7 +67,7 @@ static func create(new_id: int, new_type: StringName, at_node: int, for_player: 
 
 func to_array() -> Array:
 	return [id, String(type), node, player, phase, stock, built_in, steps_done, crew, settlers, animals, outbox, exhausted, quiet_until, product, cycles,
-		garrison, soldiers, holds_land, accepts_coins, training, besieger, guard]
+		garrison, soldiers, holds_land, accepts_coins, training, besieger, guard, packed]
 
 
 static func from_array(source: Array) -> Building:
@@ -89,4 +92,5 @@ static func from_array(source: Array) -> Building:
 	building.training = source[20]
 	building.besieger = source[21]
 	building.guard = source[22]
+	building.packed.assign(source[23])
 	return building

@@ -46,6 +46,19 @@ func is_storage(building: Building) -> bool:
 	return building.phase == Building.Phase.DONE and def_of(building).storage
 
 
+## Fertiger Hafen?
+func is_harbor(building: Building) -> bool:
+	return building.phase == Building.Phase.DONE and def_of(building).size == BuildRules.BuildClass.HARBOR
+
+
+func harbors(player: int) -> Array[Building]:
+	var found: Array[Building] = []
+	for building: Building in all.values():
+		if building.player == player and is_harbor(building):
+			found.append(building)
+	return found
+
+
 func storages(player: int) -> Array[Building]:
 	var found: Array[Building] = []
 	for building: Building in all.values():
@@ -87,7 +100,9 @@ func soldier_count(building: Building) -> int:
 ## Umkreis, den das Gebäude hält, sobald es bezogen ist.
 func land_radius(building: Building) -> int:
 	var def: GameData.BuildingDef = def_of(building)
-	return data.start_territory_radius if def.military == null else def.military.radius
+	if def.military != null:
+		return def.military.radius
+	return data.start_territory_radius if def.headquarters else data.harbor_radius
 
 
 func stored(player: int, type: int) -> int:

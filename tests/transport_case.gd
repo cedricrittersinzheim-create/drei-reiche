@@ -76,6 +76,7 @@ static func consistency_errors(sim: GameSim) -> PackedStringArray:
 			if transport.created[player][type] != transport.used[player][type] + transport.lost[player][type] + present[player][type]:
 				errors.append("Spieler %d: %s gehen nicht auf" % [player, sim.data.wares[type].name])
 	_check_houses(sim, errors)
+	_check_ships(sim, errors)
 	return errors
 
 
@@ -98,7 +99,24 @@ static func _present_wares(sim: GameSim) -> Array[PackedInt32Array]:
 			present[building.player][type] += building.stock[type]
 		for order_entry: Vector2i in building.outbox:
 			present[building.player][order_entry.x] += 1
+		for unit: Vector2i in building.packed:
+			if unit.x >= 0:
+				present[building.player][unit.x] += 1
+	for ship: Ship in sim.shipping.ships.values():
+		for kind: int in _aboard(ship):
+			if kind >= 0:
+				present[ship.player][kind] += 1
 	return present
+
+
+## Ladung samt allem, was gerade über den Steg geht.
+static func _aboard(ship: Ship) -> PackedInt32Array:
+	var kinds: PackedInt32Array = PackedInt32Array()
+	for unit: Vector2i in ship.cargo:
+		kinds.append(unit.x)
+	for unit: Vector3i in ship.moving:
+		kinds.append(unit.x)
+	return kinds
 
 
 ## Bestellungen, Siedler und Bestände der Gebäude.
@@ -146,6 +164,22 @@ static func _check_houses(sim: GameSim, errors: PackedStringArray) -> void:
 				errors.append("Baustelle %d bekommt zu viel" % building.id)
 
 
+static func _check_ships(sim: GameSim, errors: PackedStringArray) -> void:
+	for ship: Ship in sim.shipping.ships.values():
+		if sim.rules.seas[ship.node()] == 0:
+			errors.append("Schiff %d liegt auf dem Trockenen" % ship.id)
+		if ship.cargo.size() + ship.moving.size() > sim.data.ship_capacity:
+			errors.append("Schiff %d ist überladen" % ship.id)
+		if ship.voyage != 0 and not sim.shipping.voyages.has(ship.voyage):
+			errors.append("Schiff %d hat eine unbekannte Fahrt" % ship.id)
+		if not sim.vision[ship.player].sources.has(Shipping.SIGHT_ID_BASE + ship.id):
+			errors.append("Schiff %d sieht nichts" % ship.id)
+	for building: Building in sim.buildings.values():
+		for unit: Vector2i in building.packed:
+			if unit.y < 0 and not sim.shipping.voyages.has(-unit.y):
+				errors.append("Hafen %d packt für eine unbekannte Fahrt" % building.id)
+
+
 static func _check_military(sim: GameSim, building: Building, def: GameData.BuildingDef, errors: PackedStringArray) -> void:
 	var capacity: int = def.military.soldiers if def.military != null else 0
 	if building.garrison.size() + (1 if building.guard != 0 and capacity > 0 else 0) > capacity:
@@ -176,9 +210,15 @@ static func people(sim: GameSim, player: int) -> int:
 	for building: Building in sim.buildings.values():
 		if building.player == player:
 			total += sim.transport.houses.soldier_count(building)
+			for unit: Vector2i in building.packed:
+				total += 1 if unit.x < 0 and unit.x != Ship.ANIMAL else 0
 	for segment: RoadSegment in sim.transport.network.segments.values():
 		if segment.player == player and sim.transport.has_settler(segment):
 			total += 1
+	for ship: Ship in sim.shipping.ships.values():
+		if ship.player == player:
+			for kind: int in _aboard(ship):
+				total += 1 if kind < 0 and kind != Ship.ANIMAL else 0
 	# Gefallene zählen mit, damit die Summe nur durch Zuzug wächst.
 	return total + sim.military.fallen[player]
 

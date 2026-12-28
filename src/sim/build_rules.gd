@@ -41,6 +41,9 @@ var grid: HexGrid
 var classes: PackedByteArray
 var changed_classes: Dictionary[int, bool] = {}
 
+## Nummer des schiffbaren Gewässers je Knoten, 0 = keines.
+var seas: PackedByteArray
+
 var _coast: PackedByteArray
 var _walkable: PackedByteArray = PackedByteArray()
 var _buildable: PackedByteArray = PackedByteArray()
@@ -111,6 +114,11 @@ func check_building(node: int, player: int, size: int) -> int:
 	if reason == Reason.OK and size == BuildClass.HARBOR and _coast[node] == 0:
 		reason = Reason.NO_COAST
 	return reason
+
+
+## Liegt der Knoten an einem Ufer, an dem Schiffe anlegen können?
+func is_at_coast(node: int) -> bool:
+	return _coast[node] == 1
 
 
 ## Auf einer Straße darf eine Flagge stehen; sie teilt den Abschnitt.
@@ -235,6 +243,9 @@ func _slope_ok(node: int, rule: GameData.SlopeRule) -> bool:
 func _find_coast() -> void:
 	_coast = PackedByteArray()
 	_coast.resize(grid.count)
+	seas = PackedByteArray()
+	seas.resize(grid.count)
+	var count: int = 0
 	var seen: PackedByteArray = PackedByteArray()
 	seen.resize(grid.count)
 	for start: int in grid.count:
@@ -253,7 +264,9 @@ func _find_coast() -> void:
 		# Jeder offene Wasserknoten steht für zwei Dreiecke.
 		if body.size() * 2 < data.harbor_min_water:
 			continue
+		count = mini(count + 1, 255)
 		for water: int in body:
+			seas[water] = count
 			if _touches_land(water):
 				for near: int in grid.nodes_in_radius(water, data.harbor_coast_radius):
 					_coast[near] = 1

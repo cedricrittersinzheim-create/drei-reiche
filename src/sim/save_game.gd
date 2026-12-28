@@ -107,10 +107,15 @@ static func _upgrade_to_7(game_data: GameData, state: Dictionary) -> void:
 			limits.append(PlayerSettings.NO_LIMIT)
 		settings[0] = limits
 		settings[1] = _widened([settings[1]], count)[0]
+		settings.append(game_data.default_ships)
 	for house: Array in transport["houses"]:
 		var amounts: Array = _widened([house[5], house[6]], count)
 		house[5] = amounts[0]
 		house[6] = amounts[1]
+		house.append([])
+	for settler: Array in state["economy"]["settlers"]:
+		settler.append(0)
+	state["shipping"] = {"ships": [], "voyages": [], "next_ship_id": 1, "next_voyage_id": 1}
 
 
 ## Neue Waren reihen sich hinten in die Transportreihenfolge ein.

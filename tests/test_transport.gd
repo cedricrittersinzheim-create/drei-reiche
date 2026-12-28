@@ -359,5 +359,24 @@ func test_version_5_save_is_converted() -> void:
 	check_eq(copy.sim.checksum(), sim.checksum(), "Lässt sich im neuen Format speichern")
 
 
+## Stand aus M6: beide Reiche gehören zum ersten Volk, neue Waren und Schiffe fehlen noch.
+func test_version_6_save_is_converted() -> void:
+	var data: GameData = GameData.load_default()
+	var result: SaveGame.LoadResult = SaveGame.decode(data, FileAccess.get_file_as_bytes("res://tests/fixtures/stand_v6.sav"))
+	check_eq(result.error, "", "Alter Spielstand lässt sich laden")
+	var sim: GameSim = result.sim
+	_check_all(sim, "Umgewandelter Stand")
+	check_eq(sim.transport.houses.peoples, [&"eichmark", &"eichmark"] as Array[StringName], "Das erste Volk")
+	check_eq(sim.map.landscape, WorldMap.Landscape.MIXED, "Gewöhnliche Landschaft")
+	check_eq(sim.buildings.size(), 19, "Alle Gebäude")
+	check_eq(sim.transport.transport_order(0).size(), data.wares.size(), "Neue Waren haben einen Rang")
+	check(sim.shipping.ships.is_empty(), "Noch keine Schiffe")
+	check_eq(sim.transport.houses.settings[0].ships, data.default_ships, "Vorgabe für die Werft")
+	_run(sim, 1500)
+	_check_all(sim, "Es geht weiter")
+	var copy: SaveGame.LoadResult = SaveGame.decode(data, SaveGame.encode(sim))
+	check_eq(copy.sim.checksum(), sim.checksum(), "Lässt sich im neuen Format speichern")
+
+
 func _count_houses(sim: GameSim, player: int) -> int:
 	return sim.buildings.values().filter(func(building: Building) -> bool: return building.player == player).size()

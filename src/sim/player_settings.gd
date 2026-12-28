@@ -18,6 +18,8 @@ var border_level: int
 var interior_level: int
 ## So viele freie Siedler bleiben je Lager vom Militär verschont.
 var reserve: int
+## So viele Schiffe sollen fahren; so lange bauen die Werften.
+var ships: int
 
 
 func _init(game_data: GameData) -> void:
@@ -28,6 +30,7 @@ func _init(game_data: GameData) -> void:
 	border_level = data.border_level
 	interior_level = data.interior_level
 	reserve = data.reserve
+	ships = data.default_ships
 
 
 func share(type: int, consumer: StringName) -> int:
@@ -43,7 +46,7 @@ func _key(type: int, consumer: StringName) -> String:
 
 
 func to_array() -> Array:
-	return [limits, tool_targets, shares, border_level, interior_level, reserve]
+	return [limits, tool_targets, shares, border_level, interior_level, reserve, ships]
 
 
 static func from_array(game_data: GameData, source: Array) -> PlayerSettings:
@@ -54,4 +57,5 @@ static func from_array(game_data: GameData, source: Array) -> PlayerSettings:
 	settings.border_level = source[3]
 	settings.interior_level = source[4]
 	settings.reserve = source[5]
+	settings.ships = source[6]
 	return settings

@@ -3,12 +3,13 @@ extends RefCounted
 ## Ein Siedler unterwegs oder in seinem Betrieb. Träger auf ihrem Abschnitt
 ## führt Transport als Carrier; freie Siedler zählt das Lager.
 
-enum Job { CARRIER, PACK_ANIMAL, LEVELER, BUILDER, WORKER, PORTER, GEOLOGIST, SOLDIER }
+enum Job { CARRIER, PACK_ANIMAL, LEVELER, BUILDER, WORKER, PORTER, GEOLOGIST, SOLDIER, PASSENGER }
 ## TRAVEL zum Arbeitsplatz, HOME ins Lager, INSIDE im Gebäude, OUT zum
 ## Arbeitsort, WORK dort tätig, BACK zur Flagge, ENTER ins Gebäude.
 ## Soldaten: MARCH zum Ziel und warten davor, SIEGE Zweikampf am Tor, STORM
-## hinein; SALLY dem Angreifer entgegen, DEFEND Zweikampf, RETREAT zurück.
-enum Task { TRAVEL, HOME, INSIDE, OUT, WORK, BACK, ENTER, MARCH, SIEGE, STORM, SALLY, DEFEND, RETREAT }
+## hinein; SALLY dem Angreifer entgegen, DEFEND Zweikampf, RETREAT zurück,
+## BOARD zum wartenden Schiff. Ein PASSENGER geht zu einem Hafen, um auszureisen.
+enum Task { TRAVEL, HOME, INSIDE, OUT, WORK, BACK, ENTER, MARCH, SIEGE, STORM, SALLY, DEFEND, RETREAT, BOARD }
 
 const NOTHING: int = -1
 
@@ -42,6 +43,8 @@ var health: int = 0
 var target: int = 0
 var origin: int = 0
 var foe: int = 0
+## Soldat: Schiff, das auf ihn wartet. Es liegt am Uferknoten flag.
+var ship: int = 0
 
 
 static func create(for_player: int, new_job: int, at_node: int) -> Settler:
@@ -81,7 +84,7 @@ func forget_trail() -> void:
 
 
 func to_array() -> Array:
-	return [id, player, job, task, house, segment, trail, at, progress, timer, spot, load, load_house, tool, flag, samples, prey, rank, health, target, origin, foe]
+	return [id, player, job, task, house, segment, trail, at, progress, timer, spot, load, load_house, tool, flag, samples, prey, rank, health, target, origin, foe, ship]
 
 
 static func from_array(source: Array) -> Settler:
@@ -108,4 +111,5 @@ static func from_array(source: Array) -> Settler:
 	settler.target = source[19]
 	settler.origin = source[20]
 	settler.foe = source[21]
+	settler.ship = source[22]
 	return settler
