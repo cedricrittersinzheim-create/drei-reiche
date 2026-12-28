@@ -499,7 +499,7 @@ func raid(player: int, target: Building, count: int) -> String:
 	var landing: Vector2i = find_landing(player, target)
 	if landing.x == HexGrid.NONE:
 		return "Kein Hafen und kein Landeplatz verbinden dich mit diesem Ziel"
-	var harbor: Building = harbor_towards(player, landing.x)
+	var harbor: Building = _muster_harbor(player, landing.x)
 	var able: int = _raiders(harbor)
 	if able == 0:
 		return "In den Lagern bei deinem Hafen warten keine Soldaten"
@@ -518,7 +518,18 @@ func available_by_sea(player: int, target: Building) -> int:
 	var landing: Vector2i = find_landing(player, target)
 	if landing.x == HexGrid.NONE:
 		return 0
-	return mini(_raiders(harbor_towards(player, landing.x)), data.raid_max)
+	return mini(_raiders(_muster_harbor(player, landing.x)), data.raid_max)
+
+
+## Der Hafen am selben Meer, bei dem die meisten Soldaten warten.
+func _muster_harbor(player: int, anchor: int) -> Building:
+	var best: Building = null
+	var most: int = -1
+	for harbor: Building in houses.harbors(player):
+		if routes.sea_at(routes.anchor_of(harbor.node)) == routes.sea_at(anchor) and _raiders(harbor) > most:
+			best = harbor
+			most = _raiders(harbor)
+	return best
 
 
 ## Soldaten in allen Lagern bei diesem Hafen; wer Land hält, behält einen Mann.
@@ -719,7 +730,7 @@ func _step_ship(ship: Ship) -> void:
 			_await_soldiers(ship)
 
 
-## Mit Ladung, aber ohne Auftrag: zum nächsten eigenen Hafen.
+## Ohne Auftrag zum nächsten eigenen Hafen, mit oder ohne Ladung.
 func _bring_home(ship: Ship) -> void:
 	_land_moving(ship)
 	var harbor: Building = harbor_towards(ship.player, ship.node())
@@ -952,6 +963,7 @@ func _explore_on(ship: Ship, voyage: Voyage) -> void:
 		return
 	_end(voyage)
 	ship.task = Ship.Task.IDLE
+	_bring_home(ship)
 	economy.tell_at(ship.player, ship.node(), "Das Schiff hat seine Erkundung beendet", false)
 
 
@@ -985,6 +997,7 @@ func _await_soldiers(ship: Ship) -> void:
 			return
 	_end(voyages[ship.voyage])
 	ship.task = Ship.Task.IDLE
+	_bring_home(ship)
 
 
 func _board(soldier: Settler) -> void:

@@ -43,8 +43,8 @@ func _home_harbor(sim: GameSim, ships: int) -> Building:
 
 
 ## Fertiger Hafen am anderen Ufer, der Land hält, ohne dass eine Fahrt nötig war.
-func _far_harbor(sim: GameSim) -> Building:
-	var node: int = sim.map.grid.index(FAR_SHORE + 2, ROW)
+func _far_harbor(sim: GameSim, row: int = ROW) -> Building:
+	var node: int = sim.map.grid.index(FAR_SHORE + 2, row)
 	check(sim.rules.check_building(node, WorldMap.NO_OWNER, BuildRules.BuildClass.HARBOR) == BuildRules.Reason.OK, "Freier Hafenplatz drüben")
 	var harbor: Building = sim.economy.place(&"hafen", node, 0)
 	harbor.phase = Building.Phase.DONE

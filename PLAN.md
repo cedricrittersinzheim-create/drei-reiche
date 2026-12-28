@@ -10,8 +10,8 @@ Nach jedem Meilenstein: Bericht, dann auf „Weiter“ warten.
 | M4 | Nahrung, Bergbau, Metall, Werkzeuge, Geologen | **fertig** |
 | M5 | Militär, Gebiet, Kampf, Sieg | **fertig** |
 | M6 | KI, vollständige Partie | **fertig** |
-| M7 | Drei Völker, Hafen und Schiffe | offen, als Nächstes |
-| M8 | Finale Grafik, Sound, Tutorial, Balancing, Export | offen |
+| M7 | Drei Völker, Hafen und Schiffe | **fertig** |
+| M8 | Finale Grafik, Sound, Tutorial, Balancing, Export | offen, als Nächstes |
 
 ## M1: erledigt
 
@@ -86,8 +86,19 @@ Nach jedem Meilenstein: Bericht, dann auf „Weiter“ warten.
 - [x] Neue Siedler kommen dreimal so schnell nach
 - [x] Tests: Wirtschaft aus dem Nichts, Speichern mitten im Denken, Wissen, Friede, ganze Partie bis zum Sieg, Umwandlung alter Stände
 
+## M7: erledigt
+
+- [x] Drei Völker mit eigenen Gebäuden, Kosten, Rekrutierung und Baustil: Eichmark, Nebelfjord, Sonnenau
+- [x] Neue Waren Honig, Met, Ziegel und Datteln; Köhlerei, Imkerei, Ziegelei, Dattelhain
+- [x] Landschaften: gewöhnlich, Flusstäler, Inseln; Volk, Landschaft und Völker der Gegner im Hauptmenü
+- [x] Werft baut Schiffe bis zur gewünschten Zahl; Hafen ist Lager und Umschlagplatz mit Steg
+- [x] Waren, Siedler, Lasttiere und Soldaten gehen einzeln an Bord und richten sich nach dem Bedarf drüben
+- [x] Fahrten auf Befehl: Expedition gründet einen Hafen, Erkundung, Angriff übers Meer mit Rückfahrt
+- [x] Computergegner spielen alle Völker, auf Inseln mit Hafen, Kolonien und Seeangriffen
+- [x] Tests: Völker, Landschaften, Schiffbau, Fracht, jede Fahrt samt Speichern, Untergang mit Schiffen, Umwandlung alter Stände
+
 ## Vorgemerkt
 
-- M7: Karte mit Fluss für das Wüstenvolk.
+- M8: Völker gegeneinander ausbalancieren, Sonnenau baut etwas langsamer auf.
 - M8: Helligkeit der niedrigsten Browser-Stufe (ohne Schatten) angleichen.
 - M8: Uferlinie glätten, fernes Baummodell verfeinern, Bildrate auf dem Zielgerät messen.

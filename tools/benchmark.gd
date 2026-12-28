@@ -1,13 +1,13 @@
 extends SceneTree
 ## Messwerte ohne Grafik: godot --headless --path . -s tools/benchmark.gd [-- Teil ...]
-## Teile: karten verkehr siedlungen krieg gegner
+## Teile: karten verkehr siedlungen krieg gegner seefahrt
 
 
 func _initialize() -> void:
 	var data: GameData = GameData.load_default()
 	var parts: PackedStringArray = OS.get_cmdline_user_args()
 	if parts.is_empty():
-		parts = ["karten", "verkehr", "siedlungen", "krieg", "gegner"]
+		parts = ["karten", "verkehr", "siedlungen", "krieg", "gegner", "seefahrt"]
 	if parts.has("karten"):
 		_maps(data)
 	if parts.has("verkehr"):
@@ -17,7 +17,9 @@ func _initialize() -> void:
 	if parts.has("krieg"):
 		_war(data)
 	if parts.has("gegner"):
-		_opponents(data)
+		_opponents(data, "Gegner", 12000, WorldMap.Landscape.MIXED)
+	if parts.has("seefahrt"):
+		_opponents(data, "Seefahrt", 24000, WorldMap.Landscape.ISLANDS)
 	quit()
 
 
@@ -84,22 +86,23 @@ func _war(data: GameData) -> void:
 		sim.buildings.size(), orders, most, fallen, (Time.get_ticks_usec() - begin) / 4000000.0, slowest / 1000.0])
 
 
-## Drei starke Computergegner in den ersten zehn Minuten.
-func _opponents(data: GameData) -> void:
-	var sim: GameSim = GameSim.new_game(data, 1, 96, 4)
+## Drei starke Computergegner von Beginn an.
+func _opponents(data: GameData, title: String, ticks: int, landscape: int) -> void:
+	var folks: Array[StringName] = [&"eichmark", &"nebelfjord", &"sonnenau", &"eichmark"]
+	var sim: GameSim = GameSim.new_game(data, 1, 96, 4, folks, landscape)
 	for player: int in range(1, 4):
 		sim.add_ai(player, data.ai.levels.size() - 1)
 	var begin: int = Time.get_ticks_usec()
 	var slowest: int = 0
 	var late: int = 0
-	for i: int in 12000:
+	for i: int in ticks:
 		var before: int = Time.get_ticks_usec()
 		sim.step()
 		var spent: int = Time.get_ticks_usec() - before
 		slowest = maxi(slowest, spent)
 		late += 1 if spent > 1000000 / data.ticks_per_second else 0
-	print("Gegner: %d Gebäude, %d Abschnitte | Takt %.3f ms, langsamster %.2f ms, %d Takte zu lang" % [
-		sim.buildings.size(), sim.transport.network.segments.size(), (Time.get_ticks_usec() - begin) / 12000000.0, slowest / 1000.0, late])
+	print("%s: %d Gebäude, %d Abschnitte, %d Schiffe | Takt %.3f ms, langsamster %.2f ms, %d Takte zu lang" % [
+		title, sim.buildings.size(), sim.transport.network.segments.size(), sim.shipping.ships.size(), (Time.get_ticks_usec() - begin) / 1000.0 / ticks, slowest / 1000.0, late])
 
 
 ## Vier Siedlungen mit vielen Betrieben, die bauen und arbeiten.

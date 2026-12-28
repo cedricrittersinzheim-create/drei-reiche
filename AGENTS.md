@@ -21,18 +21,19 @@ Ohne Grafikkarte: `xvfb-run -a -s "-screen 0 1600x900x24"` voranstellen (Softwar
 
 ## Aufbau
 
-- `data/` Regeln, Gebäude, Waren, Untergründe, Farben. Wird beim Start geprüft (`GameData`, `VisualConfig`).
+- `data/` Regeln, Völker, Gebäude, Waren, Untergründe, Farben. Wird beim Start geprüft (`GameData`, `VisualConfig`).
 - `src/sim/` Simulation. Nur `RefCounted`, kein Szenenbaum, keine Grafik.
   - `RoadRules` Wegsuche und Bauprüfung, `RoadNetwork` Flaggen, Abschnitte und Routen, `Transport` Waren und Träger.
   - `Houses` Gebäudeverzeichnis und Bedarf, `Economy` Baustellen, Betriebe, Lager und Siedler, `Forest` Bäume und Felder.
   - `Production` was ein Betrieb als Nächstes herstellt und woran es hakt, `PlayerSettings` Vorgaben des Spielers.
   - `Territory` wem welches Land gehört und was beim Verlust untergeht, `Military` Soldaten, Angriff und Sieg.
-  - `ai/` Computergegner: `AiPlayer` entscheidet und gibt Befehle, `AiSites` sucht Bauplätze und Straßen, `AiRules` Vorgaben aus `data/ai.json`.
+  - `Shipping` Schiffe, Fracht und Fahrten (`Ship`, `Voyage`), `SeaRoutes` Kurse und Ankerplätze.
+  - `ai/` Computergegner: `AiPlayer` entscheidet und gibt Befehle, `AiSites` sucht Bauplätze und Straßen, `AiSea` Seefahrt, `AiRules` Vorgaben aus `data/ai.json`.
   - `DepositPlacer` Vorkommen, `Geology` Schilder des Geologen, `Wildlife` Wild und Fische.
 - `src/view/` 3D-Darstellung. Liest die Simulation, ändert sie nie.
 - `src/ui/` Oberfläche. `src/app/` Einstieg, Tastenbelegung, Taktgeber.
 - `assets/models/` Ersatzmodelle, siehe `ASSETS.md`.
-- `tests/` je Datei ein eigener Prozess, laufen parallel. `EconomyCase` Hilfen für Betriebe, `AiCase` Partien mit Computergegnern, `MilitaryCase` zwei Reiche auf ebener Karte, `SettlementBuilder` baut Siedlungen wie ein Spieler.
+- `tests/` je Datei ein eigener Prozess, laufen parallel. `EconomyCase` Hilfen für Betriebe, `AiCase` Partien mit Computergegnern, `MilitaryCase` zwei Reiche auf ebener Karte, `SeaCase` zwei Küsten mit Meer dazwischen, `SettlementBuilder` baut Siedlungen wie ein Spieler.
 
 ## Feste Regeln
 
@@ -51,6 +52,8 @@ Ohne Grafikkarte: `xvfb-run -a -s "-screen 0 1600x900x24"` voranstellen (Softwar
 
 ## Stolperfallen
 
+- Betriebe nie über `data.buildings` für einen Spieler nachschlagen: Kosten und Zutaten hängen vom Volk ab, daher `Houses.def_of()` oder `Houses.people_of()`.
+- Modelle, die ein Volk eigen baut, über `AssetLibrary.house_key()` und `AssetLibrary.styled()` ansprechen.
 - Gebäude im Spiel nur über `Territory.raze()` entfernen und über `GameSim.check_placement()` prüfen; `Economy.remove()` allein lässt Land und Sicht zurück.
 - `PackedInt32Array`-Literale in konstanten, typisierten Dictionaries liefern in Godot 4.7.2 falsche Werte. Einzelne Konstanten verwenden.
 - `"text".contains("")` ist in Godot `false`.

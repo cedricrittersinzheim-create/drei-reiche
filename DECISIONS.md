@@ -71,6 +71,17 @@
 | 67 | Wartet im Lager noch ein Auftrag, übernimmt ihn die frische Ware und das Lager behält seine | Halbiert die Wege durch das Hauptquartier, in dem nur ein Mann Waren ausgibt. |
 | 68 | In alten Spielständen erwachen untätige Reiche auf mittlerer Stufe; ihr Friede beginnt beim Laden | Die Partie soll spannend weitergehen, aber nicht überfallen. |
 | 69 | Gehaltene Militärgebäude ohne Straßenanschluss bekommen Verstärkung querfeldein aus dem nächsten Lager | Sonst blieb jede Eroberung jenseits von Gebirge oder Landenge ohne Nachschub. |
+| 70 | Militärgebäude, Rohstoffe und Grundbetriebe haben alle Völker gemeinsam; sie unterscheiden sich in einigen Betrieben, Kosten und im Trunk der Rekruten | Drei Völker bleiben vergleichbar und erklärbar. |
+| 71 | Reiche aus alten Spielständen gehören zu Eichmark | Es entspricht den bisherigen Gebäuden und Kosten. |
+| 72 | Auf gewöhnlichen und Flusskarten sind alle Startplätze zu Fuß erreichbar, auf Inselkarten nie; jeder Startplatz hat dort einen Hafenplatz | Niemand sitzt fest, und nur Inseln verlangen Schiffe. |
+| 73 | Schiffe brauchen keine Mannschaft und können nicht kämpfen oder sinken, außer ihr Reich geht unter | Eine Regel weniger; Seekrieg entscheidet sich an Land. |
+| 74 | Fracht fährt nach Bedarf, nicht nach festen Linien: Jeder Landesteil meldet, was fehlt, ein anderer packt es ein | Der Spieler plant Häfen, keine Fahrpläne. |
+| 75 | Ausrüstung für Soldaten sammelt sich im Landesteil mit dem Hauptquartier, übrige Waren bleiben, wo sie sind | Ausgebildet wird nur dort. |
+| 76 | Der Hafen einer Expedition sichert Land wie ein Militärgebäude, auch ohne Besatzung. Greift jemand an, wird er zerstört statt erobert | Sonst könnte drüben niemand bauen; eine Wache schickt die Fracht nach. |
+| 77 | Expeditionen landen nur an herrenlosen, schon entdeckten Ufern; ist der Platz vergeben, kehrt das Schiff mit allem um | Nichts geht durch Pech verloren. |
+| 78 | Beim Seeangriff ziehen Soldaten aus den Lagern beim Hafen, höchstens 24. Nach zweieinhalb Minuten fährt, wer da ist | Besatzungen an der Grenze bleiben auf ihrem Posten. |
+| 79 | Soldaten landen ohne Steg höchstens 16 Knoten vor dem Ziel; Überlebende gehen zurück an Bord, das Schiff wartet | Kein Heer strandet. |
+| 80 | Computergegner nutzen Schiffe nur auf Inselkarten und sparen für Expeditionen Bretter an | Anderswo lohnt der Aufwand nicht. |
 
 ## Offen
 

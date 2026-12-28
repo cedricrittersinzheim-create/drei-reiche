@@ -64,6 +64,9 @@ func test_exploring_uncovers_the_sea() -> void:
 	order(sim, K.EXPLORE_SEA, home.node)
 	check_eq(sim.shipping.voyages.size(), 1, "Die Fahrt beginnt")
 	_until(sim, 9000, func() -> bool: return sim.shipping.voyages.is_empty(), "Sie endet von selbst")
+	var ship: Ship = sim.shipping.ships.values()[0]
+	_until(sim, 3000, func() -> bool: return ship.task == Ship.Task.IDLE, "Heimkehr")
+	check_eq(ship.node(), sim.shipping.routes.anchor_of(home.node), "Das Schiff liegt wieder am Hafen")
 	check(sim.vision[0].explored.count(1) > before + 300, "Neues Land gesehen")
 	check(sim.vision[0].state_of(sim.map.grid.index(FAR_SHORE + 2, ROW)) != Vision.State.UNKNOWN, "Das andere Ufer ist bekannt")
 
@@ -91,6 +94,7 @@ func test_raid_takes_a_post_and_the_rest_sail_home() -> void:
 	_until(sim, 6000, func() -> bool: return _held_by(sim, post_node) == 0, "Der Posten fällt")
 	_check_reload(sim, "Nach der Eroberung")
 	_until(sim, 6000, func() -> bool: return ship.task == Ship.Task.IDLE and ship.is_empty(), "Das Schiff ist wieder daheim")
+	check_eq(ship.node(), sim.shipping.routes.anchor_of(sim.transport.houses.harbors(0)[0].node), "Am Hafen")
 	check(people(sim, 0) >= soldiers, "Alle sind gefallen, eingezogen oder zurück")
 	for settler: Settler in sim.economy.settlers.values():
 		check(settler.ship == 0, "Niemand wartet noch am Ufer")
@@ -99,6 +103,18 @@ func test_raid_takes_a_post_and_the_rest_sail_home() -> void:
 func _held_by(sim: GameSim, node: int) -> int:
 	var building: Building = sim.buildings.get(sim.map.object_ref[node])
 	return building.player if building != null and building.holds_land else -1
+
+
+## Ein schwacher Außenposten näher am Ziel darf den Angriff nicht ausbremsen.
+func test_raid_musters_where_the_soldiers_are() -> void:
+	var sim: GameSim = _two_coasts(true)
+	_explored(sim)
+	var home: Building = _home_harbor(sim, 1)
+	_far_harbor(sim, ROW + 18)
+	var enemy: Building = sim.transport.houses.main_storage(1)
+	check_eq(sim.shipping.available_by_sea(0, enemy), sim.data.start_soldiers - 1, "Alle aus dem Hauptquartier außer einem")
+	check_eq(sim.shipping.raid(0, enemy, 5), "", "Der Angriff beginnt")
+	check_eq(sim.shipping.voyages.values()[0].harbor, home.id, "Im Heimathafen")
 
 
 func test_raid_on_the_headquarters_wins_the_war() -> void:
