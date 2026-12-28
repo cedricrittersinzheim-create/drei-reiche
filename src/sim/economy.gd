@@ -69,10 +69,7 @@ func _init(goods: Transport, trees: Forest, map_seed: int) -> void:
 
 func step(tick: int) -> void:
 	_tick = tick
-	for settler: Settler in transport.dismissed:
-		if houses.has_storage(settler.player):
-			_register(settler)
-	transport.dismissed.clear()
+	take_in_dismissed()
 	if _seen_version != network.version:
 		_seen_version = network.version
 		for settler: Settler in settlers.values():
@@ -91,6 +88,15 @@ func step(tick: int) -> void:
 		_step_settler(settlers[id])
 	wildlife.step(tick, settlers)
 	geology.step(tick)
+
+
+## Übernimmt Träger abgerissener Straßen. Muss vor dem Ende jedes Takts
+## geschehen, sonst fehlten sie in einem Spielstand.
+func take_in_dismissed() -> void:
+	for settler: Settler in transport.dismissed:
+		if houses.realms[settler.player] == Houses.Realm.ALIVE:
+			register(settler)
+	transport.dismissed.clear()
 
 
 #region Gebäude
@@ -117,6 +123,9 @@ func place_headquarters(node: int, player: int) -> void:
 	var building: Building = place(data.headquarters, node, player)
 	building.phase = Building.Phase.DONE
 	building.settlers = data.start_settlers
+	building.soldiers.resize(data.ranks.size())
+	building.soldiers[0] = data.start_soldiers
+	houses.realms[player] = Houses.Realm.ALIVE
 	building.animals = data.start_pack_animals
 	building.stock = data.start_wares.duplicate()
 	for type: int in data.wares.size():
@@ -132,7 +141,7 @@ func place_headquarters(node: int, player: int) -> void:
 func remove(id: int) -> void:
 	var building: Building = houses.all[id]
 	if building.crew != 0:
-		_send_home(settlers[building.crew])
+		send_home(settlers[building.crew])
 	for order: Vector2i in building.outbox:
 		transport.stop_expecting(order.y, order.x)
 		building.stock[order.x] += 1
@@ -145,7 +154,15 @@ func remove(id: int) -> void:
 		var job: int = Settler.Job.CARRIER if i < building.settlers else Settler.Job.PACK_ANIMAL
 		var guest: Settler = Settler.create(building.player, job, building.node)
 		guest.task = Settler.Task.HOME
-		_register(guest)
+		register(guest)
+	var troops: Array[Vector2i] = building.garrison.duplicate()
+	for rank: int in building.soldiers.size():
+		for i: int in building.soldiers[rank]:
+			troops.append(Vector2i(rank, data.ranks[rank].health))
+	for state: Vector2i in troops:
+		var soldier: Settler = Settler.soldier(building.player, building.node, state)
+		soldier.task = Settler.Task.HOME
+		register(soldier)
 	map.clear_object(building.node)
 	for part: int in rules.rules.footprint(building.node, data.buildings[building.type].size):
 		map.clear_object(part)
@@ -162,7 +179,7 @@ func _order_wares(player: int, stores: Array[Building]) -> void:
 	var unordered: Array[Array] = transport.unordered_wares(player)
 	var wanted: Dictionary[int, Array] = {}
 	for building: Building in houses.all.values():
-		if building.player != player or not _is_connected(building, stores):
+		if building.player != player or not is_connected_to(building, stores):
 			continue
 		for type: int in houses.needed_types(building):
 			if houses.missing(building, type) > 0:
@@ -184,7 +201,7 @@ func _order_one(building: Building, type: int, stores: Array[Building], unordere
 	# Eine andere Zutat derselben Art kann den Bedarf schon gedeckt haben.
 	if houses.missing(building, type) == 0:
 		return false
-	var store: Building = _nearest(stores, houses.flag_of(building),
+	var store: Building = nearest(stores, houses.flag_of(building),
 		func(candidate: Building) -> bool: return candidate.stock[type] > 0)
 	if store == null:
 		return transport.divert(unordered, building)
@@ -210,15 +227,15 @@ func _recruit(player: int, stores: Array[Building]) -> void:
 		if job < 0:
 			continue
 		var tool: int = houses.def_of(building).work.tool if job == Settler.Job.WORKER else Settler.NOTHING
-		var store: Building = _nearest(stores, houses.flag_of(building),
+		var store: Building = nearest(stores, houses.flag_of(building),
 			func(candidate: Building) -> bool: return candidate.settlers > 0 and (tool < 0 or candidate.stock[tool] > 0))
 		if store != null:
 			store.settlers -= 1
 			building.crew = _employ(building, store.node, job)
 			_hand_tool(store, settlers[building.crew], tool)
-		elif tool >= 0 and _tick >= building.quiet_until and houses.stored(player, tool) == 0 and _is_connected(building, stores):
+		elif tool >= 0 and _tick >= building.quiet_until and houses.stored(player, tool) == 0 and is_connected_to(building, stores):
 			building.quiet_until = _tick + NOTICE_PAUSE
-			_tell(building, "%s: Es fehlt ein Werkzeug (%s)" % [houses.def_of(building).name, data.wares[tool].name], true)
+			tell(building, "%s: Es fehlt ein Werkzeug (%s)" % [houses.def_of(building).name, data.wares[tool].name], true)
 
 
 static func _hand_tool(store: Building, settler: Settler, tool: int) -> void:
@@ -232,7 +249,7 @@ func send_geologist(flag: int, player: int) -> String:
 	var hammer: int = data.ware_index(&"hammer")
 	if not grid.nodes_in_radius(flag, data.geologist_radius).has(_next_sample(flag, flag, player)):
 		return "In der Nähe gibt es keinen unerforschten Berg"
-	var store: Building = _nearest(houses.storages(player), flag,
+	var store: Building = nearest(houses.storages(player), flag,
 		func(candidate: Building) -> bool: return candidate.settlers > 0 and candidate.stock[hammer] > 0)
 	if store == null:
 		return "Der Geologe braucht einen freien Siedler, einen Hammer und eine Straße zur Flagge"
@@ -241,11 +258,11 @@ func send_geologist(flag: int, player: int) -> String:
 	settler.flag = flag
 	settler.samples = data.geologist_samples
 	_hand_tool(store, settler, hammer)
-	_register(settler)
+	register(settler)
 	return ""
 
 
-func _is_connected(building: Building, stores: Array[Building]) -> bool:
+func is_connected_to(building: Building, stores: Array[Building]) -> bool:
 	for store: Building in stores:
 		if network.ticks_between(houses.flag_of(store), houses.flag_of(building)) >= 0:
 			return true
@@ -267,7 +284,7 @@ func _needed_job(building: Building) -> int:
 func _hire_for_road(segment: RoadSegment, job: int, stores: Array[Building]) -> int:
 	var has_one: Callable = func(candidate: Building) -> bool:
 		return (candidate.animals if job == Settler.Job.PACK_ANIMAL else candidate.settlers) > 0
-	var store: Building = _nearest(stores, segment.first(), has_one)
+	var store: Building = nearest(stores, segment.first(), has_one)
 	if store == null:
 		return 0
 	if job == Settler.Job.PACK_ANIMAL:
@@ -276,16 +293,16 @@ func _hire_for_road(segment: RoadSegment, job: int, stores: Array[Building]) -> 
 		store.settlers -= 1
 	var settler: Settler = Settler.create(segment.player, job, store.node)
 	settler.segment = segment.id
-	return _register(settler)
+	return register(settler)
 
 
 func _employ(building: Building, from_node: int, job: int) -> int:
 	var settler: Settler = Settler.create(building.player, job, from_node)
 	settler.house = building.id
-	return _register(settler)
+	return register(settler)
 
 
-func _register(settler: Settler) -> int:
+func register(settler: Settler) -> int:
 	settler.id = next_settler_id
 	next_settler_id += 1
 	settlers[settler.id] = settler
@@ -293,7 +310,7 @@ func _register(settler: Settler) -> int:
 
 
 ## Nächstes über Straßen erreichbares Lager, das die Bedingung erfüllt.
-func _nearest(stores: Array[Building], flag: int, accepts: Callable) -> Building:
+func nearest(stores: Array[Building], flag: int, accepts: Callable) -> Building:
 	var best: Building = null
 	var best_ticks: int = 0
 	for building: Building in stores:
@@ -304,10 +321,11 @@ func _nearest(stores: Array[Building], flag: int, accepts: Callable) -> Building
 	return best
 
 
-## Ist fast niemand mehr frei, ziehen neue Siedler ins Hauptquartier.
+## Ist fast niemand mehr frei, ziehen neue Siedler zu.
 func _welcome_newcomers() -> void:
-	for building: Building in houses.all.values():
-		if houses.def_of(building).headquarters and building.settlers < data.population_min_free:
+	for player: int in houses.realms.size():
+		var building: Building = houses.main_storage(player)
+		if building != null and building.settlers < data.population_min_free:
 			building.settlers += 1
 
 
@@ -351,7 +369,7 @@ func _road_route(from: int, target: int) -> PackedInt32Array:
 	return route
 
 
-func _route_to_house(from: int, building: Building) -> PackedInt32Array:
+func route_to_house(from: int, building: Building) -> PackedInt32Array:
 	var route: PackedInt32Array = _road_route(from, houses.flag_of(building))
 	if not route.is_empty():
 		route.append(building.node)
@@ -391,7 +409,7 @@ func _route_home(settler: Settler) -> PackedInt32Array:
 			return PackedInt32Array([building.node])
 		if nearest == null or grid.distance(building.node, settler.node()) < grid.distance(nearest.node, settler.node()):
 			nearest = building
-		var route: PackedInt32Array = _route_to_house(settler.node(), building)
+		var route: PackedInt32Array = route_to_house(settler.node(), building)
 		if not route.is_empty() and (best.is_empty() or rules.path_ticks(route) < rules.path_ticks(best)):
 			best = route
 	if best.is_empty() and nearest != null:
@@ -414,6 +432,8 @@ func _step_settler(settler: Settler) -> void:
 		settler.progress = 0
 		if settler.is_walking():
 			return
+	if settler.job == Settler.Job.SOLDIER and settler.task != Settler.Task.HOME:
+		return # Darum kümmert sich Military.
 	match settler.task:
 		Settler.Task.TRAVEL:
 			_travel(settler)
@@ -446,7 +466,7 @@ func _travel(settler: Settler) -> void:
 			settler.task = Settler.Task.INSIDE
 			settler.timer = 0
 			return
-		route = _route_to_house(settler.node(), building)
+		route = route_to_house(settler.node(), building)
 		if route.is_empty():
 			building.crew = 0
 	elif settler.job == Settler.Job.GEOLOGIST:
@@ -468,7 +488,7 @@ func _travel(settler: Settler) -> void:
 			elif route.is_empty():
 				segment.recruit = 0
 	if route.is_empty():
-		_send_home(settler)
+		send_home(settler)
 	else:
 		settler.walk(route, Settler.Task.TRAVEL)
 
@@ -482,6 +502,9 @@ func _go_home(settler: Settler) -> void:
 		if building.player == settler.player and houses.is_storage(building):
 			if settler.job == Settler.Job.PACK_ANIMAL:
 				building.animals += 1
+			elif settler.job == Settler.Job.SOLDIER:
+				building.soldiers.resize(data.ranks.size())
+				building.soldiers[settler.rank] += 1
 			else:
 				building.settlers += 1
 				if settler.tool != Settler.NOTHING:
@@ -496,7 +519,7 @@ func _go_home(settler: Settler) -> void:
 
 
 ## Entlässt einen Siedler. Was er in der Hand hat, geht verloren.
-func _send_home(settler: Settler) -> void:
+func send_home(settler: Settler) -> void:
 	if settler.load != Settler.NOTHING:
 		transport.stop_expecting(settler.load_house, settler.load)
 		transport.count_loss(settler.player, settler.load, settler.node())
@@ -505,6 +528,9 @@ func _send_home(settler: Settler) -> void:
 	settler.house = 0
 	settler.segment = 0
 	settler.prey = 0
+	settler.target = 0
+	settler.origin = 0
+	settler.foe = 0
 	settler.timer = 0
 	settler.task = Settler.Task.HOME
 	settler.forget_trail()
@@ -556,7 +582,7 @@ func _finish_product(settler: Settler, building: Building) -> void:
 	if type == Building.ANIMAL:
 		var animal: Settler = Settler.create(building.player, Settler.Job.PACK_ANIMAL, building.node)
 		animal.task = Settler.Task.HOME
-		_register(animal)
+		register(animal)
 		return
 	_produce(settler, type)
 	_step_out(settler, building)
@@ -594,10 +620,10 @@ func _build(settler: Settler, building: Building) -> void:
 		return
 	building.phase = Building.Phase.DONE
 	building.crew = 0
-	_send_home(settler)
+	send_home(settler)
 	if houses.is_storage(building):
 		transport.sites_changed()
-	_tell(building, "%s ist fertig" % houses.def_of(building).name, false)
+	tell(building, "%s ist fertig" % houses.def_of(building).name, false)
 
 
 ## Nimmt den nächsten Auftrag des Lagers in die Hand.
@@ -697,7 +723,7 @@ func _tell_exhausted(building: Building, text: String) -> void:
 	building.exhausted = true
 	if _tick >= building.quiet_until:
 		building.quiet_until = _tick + NOTICE_PAUSE
-		_tell(building, text, true)
+		tell(building, text, true)
 
 
 func _rank_spots(building: Building, work: GameData.WorkDef) -> Array[int]:
@@ -840,7 +866,7 @@ func _next_sample(from: int, flag: int, player: int) -> int:
 func _walk_to_sample(settler: Settler) -> void:
 	var spot: int = _next_sample(settler.node(), settler.flag, settler.player) if settler.samples > 0 else HexGrid.NONE
 	if spot == HexGrid.NONE:
-		_send_home(settler)
+		send_home(settler)
 		return
 	settler.samples -= 1
 	settler.spot = spot
@@ -857,7 +883,7 @@ func _take_sample(settler: Settler) -> void:
 		known = known or (sign != found and sign.player == settler.player and sign.kind == found.kind
 			and grid.distance(sign.node, found.node) <= data.geologist_radius * 2)
 	if found.level > 0 and not known:
-		_tell_at(settler.player, settler.spot, "Der Geologe hat %s gefunden" % DEPOSIT_NAME[found.kind], false)
+		tell_at(settler.player, settler.spot, "Der Geologe hat %s gefunden" % DEPOSIT_NAME[found.kind], false)
 	_walk_to_sample(settler)
 
 
@@ -883,7 +909,7 @@ func _level(settler: Settler, building: Building) -> void:
 	building.phase = Building.Phase.CONSTRUCTION
 	building.crew = 0
 	map.touch(building.node)
-	_send_home(settler)
+	send_home(settler)
 	settler.walk(PackedInt32Array([settler.spot, building.node, houses.flag_of(building)]), Settler.Task.HOME)
 
 
@@ -901,11 +927,11 @@ func _may_shift(node: int, by: int, building: Building) -> bool:
 #endregion
 
 
-func _tell(building: Building, text: String, is_error: bool) -> void:
-	_tell_at(building.player, building.node, text, is_error)
+func tell(building: Building, text: String, is_error: bool) -> void:
+	tell_at(building.player, building.node, text, is_error)
 
 
-func _tell_at(player: int, node: int, text: String, is_error: bool) -> void:
+func tell_at(player: int, node: int, text: String, is_error: bool) -> void:
 	var notice: Notice = Notice.new()
 	notice.player = player
 	notice.node = node

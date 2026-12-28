@@ -133,4 +133,4 @@ func test_geologist_reports_what_is_there() -> void:
 	check_eq(sim.take_events().filter(func(event: GameSim.SimEvent) -> bool: return event.text.contains("Eisenerz gefunden")).size(), 1, "Ein Fund wird einmal gemeldet")
 	_run(sim, sim.data.sign_ticks)
 	check(signs.is_empty(), "Schilder verschwinden")
-	check_eq(people(sim, 0), sim.data.start_settlers, "Alle noch da")
+	check_eq(people(sim, 0), sim.data.start_settlers + sim.data.start_soldiers, "Alle noch da")

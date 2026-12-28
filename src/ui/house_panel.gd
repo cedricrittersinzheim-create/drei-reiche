@@ -94,6 +94,13 @@ static func status_text(sim: GameSim, building: Building) -> String:
 				+ ("" if crew.timer > 0 else ", wartet auf Waren")
 	if def.headquarters or def.storage:
 		return "Freie Siedler: %d, Lasttiere: %d" % [building.settlers, building.animals]
+	if def.military != null:
+		if building.besieger != 0:
+			return "Wird angegriffen!"
+		if not building.holds_land:
+			return "Wartet auf Soldaten"
+		var place: String = "An der Grenze" if sim.military.is_at_border(building) else "Im Hinterland"
+		return "%s: %d von %d Soldaten, gewünscht %d" % [place, building.garrison.size(), def.military.soldiers, sim.military.wanted_soldiers(building)]
 	if def.work == null:
 		return "Fertig, aber noch ohne Aufgabe"
 	if building.product != Building.NOTHING:

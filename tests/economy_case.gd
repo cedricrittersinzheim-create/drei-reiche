@@ -6,7 +6,7 @@ extends TransportCase
 ## Ebene Karte mit Hauptquartier am Startplatz.
 func _colony() -> GameSim:
 	var sim: GameSim = flat_sim(32)
-	sim.economy.place_headquarters(sim.map.starts[0], 0)
+	sim.place_headquarters(sim.map.starts[0], 0)
 	sim.rules.update()
 	return sim
 

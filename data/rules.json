@@ -10,7 +10,7 @@
   },
   "harbor": {"coast_radius": 3, "min_water_triangles": 120},
   "start": {
-    "territory_radius": 12, "vision_radius": 16, "settlers": 30, "pack_animals": 6,
+    "territory_radius": 12, "settlers": 30, "pack_animals": 6, "soldiers": 12,
     "wares": {
       "staemme": 6, "bretter": 24, "steine": 30, "fisch": 6, "brot": 4, "fleisch": 4, "kohle": 6, "eisen": 4,
       "axt": 3, "saege": 1, "spitzhacke": 5, "schaufel": 2, "hammer": 3, "angel": 2, "sense": 1, "bogen": 1,
@@ -27,6 +27,17 @@
   "wildlife": {"nodes_per_animal": 220, "return_ticks": 1200, "rest_ticks": 160},
   "geologist": {"radius": 6, "samples": 8, "work_ticks": 100, "sign_ticks": 12000},
   "economy": {"default_share": 3, "max_share": 5, "max_tool_target": 10},
+  "military": {
+    "ranks": [
+      {"name": "Rekrut", "health": 4, "strength": 10},
+      {"name": "Kämpfer", "health": 5, "strength": 13},
+      {"name": "Veteran", "health": 6, "strength": 17},
+      {"name": "Hauptmann", "health": 7, "strength": 22}
+    ],
+    "recruit_ticks": 200, "promote_ticks": 600, "heal_ticks": 400, "blow_ticks": 24, "leave_ticks": 20,
+    "attack_radius": 20, "spacing": 5, "vision_margin": 9, "soldier_vision": 4,
+    "max_level": 5, "border_level": 5, "interior_level": 1, "max_reserve": 50, "reserve": 5
+  },
   "road": {"walk_ticks": 24, "uphill_ticks": 15, "max_step": 4, "max_edges": 40},
   "transport": {
     "flag_capacity": 8, "lost_after_ticks": 2400, "source_interval_ticks": 40, "source_max_waiting": 4,

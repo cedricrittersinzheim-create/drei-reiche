@@ -9,15 +9,19 @@ const LONGEST_ROAD: int = 14
 
 
 ## finished: steht sofort fertig da, ohne Bauzeit und Kosten.
+## toward: so nah wie möglich an diesem Knoten statt am Hauptquartier.
 ## Liefert das Gebäude oder null, wenn kein Platz mit Anschluss frei ist.
-static func add(sim: GameSim, player: int, id: StringName, finished: bool = false) -> Building:
+static func add(sim: GameSim, player: int, id: StringName, finished: bool = false, toward: int = HexGrid.NONE) -> Building:
 	var start: int = sim.map.starts[player]
 	var work: GameData.WorkDef = sim.data.buildings[id].work
 	var wanted: int = 0
 	if work != null:
 		wanted = WorldMap.Deposit.FISH if work.action == "fish" else work.deposit
-	for node: int in sim.map.grid.nodes_in_radius(start, sim.data.start_territory_radius):
-		if sim.rules.check_building(node, player, sim.data.buildings[id].size) != BuildRules.Reason.OK:
+	var nodes: PackedInt32Array = sim.map.grid.nodes_in_radius(start, sim.data.start_territory_radius)
+	if toward != HexGrid.NONE:
+		nodes = _own_land_toward(sim, player, toward)
+	for node: int in nodes:
+		if sim.check_placement(node, player, id) != BuildRules.Reason.OK:
 			continue
 		if wanted != 0 and not _has_deposit(sim, node, work.radius, wanted):
 			continue
@@ -35,6 +39,18 @@ static func add(sim: GameSim, player: int, id: StringName, finished: bool = fals
 		sim.queue(SimCommand.create(SimCommand.Kind.DEMOLISH, player, node))
 		sim.step()
 	return null
+
+
+static func _own_land_toward(sim: GameSim, player: int, goal: int) -> PackedInt32Array:
+	var ranked: Array[Vector2i] = []
+	for node: int in sim.map.grid.count:
+		if sim.map.owner[node] == player:
+			ranked.append(Vector2i(sim.map.grid.distance(node, goal), node))
+	ranked.sort()
+	var result: PackedInt32Array = PackedInt32Array()
+	for entry: Vector2i in ranked:
+		result.append(entry.y)
+	return result
 
 
 static func _has_deposit(sim: GameSim, center: int, radius: int, kind: int) -> bool:

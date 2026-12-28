@@ -55,7 +55,7 @@ static func consistency_errors(sim: GameSim) -> PackedStringArray:
 			if i < segment.path.size() - 1 and (sim.map.object_kind[segment.path[i]] != WorldMap.Obj.ROAD or sim.map.object_ref[segment.path[i]] != id):
 				errors.append("Abschnitt %d fehlt auf der Karte" % id)
 		var unmanned: bool = not transport.has_settler(segment)
-		if segment.carriers.size() > 2 or (unmanned and not transport.houses.has_storage(segment.player)):
+		if segment.carriers.size() > 2 or (unmanned and transport.houses.realms[segment.player] == Houses.Realm.NONE):
 			errors.append("Abschnitt %d hat %d Träger" % [id, segment.carriers.size()])
 		for recruit: int in [segment.recruit, segment.animal_recruit]:
 			if recruit != 0 and (not sim.economy.settlers.has(recruit) or sim.economy.settlers[recruit].segment != id):
@@ -122,6 +122,9 @@ static func _check_houses(sim: GameSim, errors: PackedStringArray) -> void:
 		if building.crew != 0 and (not sim.economy.settlers.has(building.crew) or sim.economy.settlers[building.crew].house != building.id):
 			errors.append("Gebäude %d wartet auf niemanden" % building.id)
 		var def: GameData.BuildingDef = sim.data.buildings[building.type]
+		if sim.map.owner[building.node] != building.player or sim.map.owner[sim.transport.houses.flag_of(building)] != building.player:
+			errors.append("Gebäude %d steht auf fremdem Land" % building.id)
+		_check_military(sim, building, def, errors)
 		if def.work != null and building.phase == Building.Phase.DONE:
 			if building.crew != 0 and sim.economy.settlers[building.crew].tool != def.work.tool:
 				errors.append("Gebäude %d: Arbeiter mit falschem Werkzeug" % building.id)
@@ -143,16 +146,41 @@ static func _check_houses(sim: GameSim, errors: PackedStringArray) -> void:
 				errors.append("Baustelle %d bekommt zu viel" % building.id)
 
 
+static func _check_military(sim: GameSim, building: Building, def: GameData.BuildingDef, errors: PackedStringArray) -> void:
+	var capacity: int = def.military.soldiers if def.military != null else 0
+	if building.garrison.size() + (1 if building.guard != 0 and capacity > 0 else 0) > capacity:
+		errors.append("Gebäude %d ist überbelegt" % building.id)
+	for state: Vector2i in building.garrison:
+		if state.y < 1 or state.y > sim.data.ranks[state.x].health:
+			errors.append("Gebäude %d hat einen Soldaten mit Gesundheit %d" % [building.id, state.y])
+	if building.besieger != 0:
+		var besieger: Settler = sim.economy.settlers.get(building.besieger)
+		if besieger == null or besieger.target != building.id or besieger.player == building.player:
+			errors.append("Gebäude %d hat einen falschen Angreifer" % building.id)
+	if building.guard != 0:
+		var guard: Settler = sim.economy.settlers.get(building.guard)
+		if guard == null or guard.target != building.id or guard.player != building.player:
+			errors.append("Gebäude %d hat einen falschen Verteidiger" % building.id)
+	if building.holds_land != sim.vision[building.player].sources.has(building.id):
+		errors.append("Gebäude %d: Sicht und Gebiet passen nicht zusammen" % building.id)
+	if building.holds_land and capacity > 0 and building.garrison.is_empty() and building.guard == 0 and building.besieger == 0:
+		errors.append("Gebäude %d hält Land ohne Besatzung" % building.id)
+
+
 ## Alle Menschen eines Spielers: im Lager, unterwegs, im Betrieb, auf Straßen.
 static func people(sim: GameSim, player: int) -> int:
 	var total: int = sim.transport.houses.free_settlers(player)
 	for settler: Settler in sim.economy.settlers.values():
 		if settler.player == player and settler.job != Settler.Job.PACK_ANIMAL:
 			total += 1
+	for building: Building in sim.buildings.values():
+		if building.player == player:
+			total += sim.transport.houses.soldier_count(building)
 	for segment: RoadSegment in sim.transport.network.segments.values():
 		if segment.player == player and sim.transport.has_settler(segment):
 			total += 1
-	return total
+	# Gefallene zählen mit, damit die Summe nur durch Zuzug wächst.
+	return total + sim.military.fallen[player]
 
 
 static func _sum(values: PackedInt32Array) -> int:

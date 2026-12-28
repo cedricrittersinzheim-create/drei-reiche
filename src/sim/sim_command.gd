@@ -5,7 +5,8 @@ extends RefCounted
 
 enum Kind { PLACE_FLAG, PLACE_BUILDING, DEMOLISH, DEV_ADD_SCOUT, DEV_REMOVE_SCOUTS,
 	BUILD_ROAD, SET_TRANSPORT_RANK, DEV_SET_SOURCE, DEV_SET_SINK, DEV_CLEAR_DEPOT,
-	SEND_GEOLOGIST, SET_STOCK_LIMIT, SET_TOOL_TARGET, SET_SHARE }
+	SEND_GEOLOGIST, SET_STOCK_LIMIT, SET_TOOL_TARGET, SET_SHARE,
+	ATTACK, SET_COINS, SET_MILITARY }
 
 var kind: int
 var player: int
@@ -16,6 +17,8 @@ var building: StringName
 var path: PackedInt32Array = PackedInt32Array()
 ## BUILD_ROAD: 1 = Flaggen entlang der Straße. SET_TRANSPORT_RANK: neuer Rang, 0 = zuerst.
 ## SET_STOCK_LIMIT: Obergrenze, -1 = keine. SET_TOOL_TARGET, SET_SHARE: gewünschter Wert.
+## ATTACK: Zahl der Soldaten. SET_COINS: 1 = Münzen annehmen.
+## SET_MILITARY: Wert zur Vorgabe "border", "interior" oder "reserve".
 var value: int = 0
 
 
@@ -43,6 +46,12 @@ static func transport_rank(by_player: int, ware: StringName, rank: int) -> SimCo
 
 static func setting(command_kind: int, by_player: int, id: StringName, new_value: int) -> SimCommand:
 	var command: SimCommand = create(command_kind, by_player, 0, id)
+	command.value = new_value
+	return command
+
+
+static func at_house(command_kind: int, by_player: int, at_node: int, new_value: int) -> SimCommand:
+	var command: SimCommand = create(command_kind, by_player, at_node)
 	command.value = new_value
 	return command
 

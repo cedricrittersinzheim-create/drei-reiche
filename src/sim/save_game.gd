@@ -3,7 +3,7 @@ extends RefCounted
 ## Versionierte Spielstände: Kennung, Version, Prüfsumme, komprimierte Daten.
 
 const MAGIC: String = "DREIREICHE"
-const VERSION: int = 4
+const VERSION: int = 5
 const QUICK_SLOT: String = "schnell"
 const AUTO_SLOT: String = "auto"
 
@@ -62,6 +62,8 @@ static func decode(game_data: GameData, bytes: PackedByteArray) -> LoadResult:
 		_upgrade_to_3(game_data, state)
 	if version < 4:
 		_upgrade_to_4(game_data, state)
+	if version < 5:
+		_upgrade_to_5(game_data, state)
 	result.sim = GameSim.from_dict(game_data, state)
 	if version < 4:
 		result.sim.claim_start_territory()
@@ -72,7 +74,57 @@ static func decode(game_data: GameData, bytes: PackedByteArray) -> LoadResult:
 		result.sim.economy.wildlife.populate()
 	if version < 3:
 		result.sim.add_missing_headquarters()
+	if version < 5:
+		# Bisher sah der Spieler auch im Nebel den wahren Stand.
+		for sight: Vision in result.sim.vision:
+			for node: int in result.sim.map.grid.count:
+				if sight.state_of(node) == Vision.State.EXPLORED:
+					result.sim.remember(sight, [node])
+			sight.forgotten.clear()
 	return result
+
+
+## Version 5 brachte Militär und Gebiet. Sicht und Startgebiet hängen nun am
+## Hauptquartier, das eine Anfangsbesatzung bekommt.
+static func _upgrade_to_5(game_data: GameData, state: Dictionary) -> void:
+	var players: Array = state["vision"]
+	var realms: PackedByteArray = PackedByteArray()
+	realms.resize(players.size())
+	var main_house: PackedInt32Array = PackedInt32Array()
+	main_house.resize(players.size())
+	for house: Array in state["transport"]["houses"]:
+		var troops: PackedInt32Array = PackedInt32Array()
+		var is_main: bool = game_data.buildings[StringName(str(house[1]))].headquarters
+		if is_main:
+			troops.resize(game_data.ranks.size())
+			troops[0] = game_data.start_soldiers
+			realms[house[3]] = Houses.Realm.ALIVE
+			main_house[house[3]] = house[0]
+		house.append_array([[], troops, is_main, true, 0, 0, 0])
+	state["transport"]["realms"] = realms
+	for settings: Array in state["transport"]["settings"]:
+		settings.append_array([game_data.border_level, game_data.interior_level, game_data.reserve])
+	for settler: Array in state["economy"]["settlers"]:
+		settler.append_array([0, 0, 0, 0, 0])
+	for player: int in players.size():
+		var old: PackedInt32Array = players[player]["sources"]
+		var sources: PackedInt32Array = PackedInt32Array()
+		for i: int in range(0, old.size(), 3):
+			if old[i] != 0:
+				sources.append_array(old.slice(i, i + 3))
+			elif main_house[player] != 0:
+				sources.append_array([main_house[player], old[i + 1], game_data.start_territory_radius + game_data.vision_margin])
+		players[player]["sources"] = sources
+		var count: int = (state["heights"] as PackedByteArray).size()
+		for key: String in ["known_owner", "known_kind", "known_look", "known_road"]:
+			var empty: PackedByteArray = PackedByteArray()
+			empty.resize(count)
+			if key == "known_owner":
+				empty.fill(WorldMap.NO_OWNER)
+			players[player][key] = empty
+	var fallen: PackedInt32Array = PackedInt32Array()
+	fallen.resize(players.size())
+	state["military"] = {"fallen": fallen, "winner": -1}
 
 
 ## Version 4 brachte Nahrung, Bergbau, Metall und Werkzeuge. Das Hauptquartier

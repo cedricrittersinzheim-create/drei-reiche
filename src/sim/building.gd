@@ -34,6 +34,18 @@ var quiet_until: int = 0
 var product: int = NOTHING
 ## Fertige Arbeitsgänge, für abwechselnde Erzeugnisse.
 var cycles: int = 0
+## Militärgebäude: Besatzung; x = Rang, y = Gesundheit.
+var garrison: Array[Vector2i] = []
+## Lager: gesunde Soldaten je Rang.
+var soldiers: PackedInt32Array = PackedInt32Array()
+## Hält Gebiet: das Hauptquartier und jedes bezogene Militärgebäude.
+var holds_land: bool = false
+var accepts_coins: bool = true
+## Fortschritt der laufenden Beförderung in Takten.
+var training: int = 0
+## Angreifer am Tor und Verteidiger, der ihm entgegentritt; 0 = keiner.
+var besieger: int = 0
+var guard: int = 0
 ## Waren je Art, die hierher unterwegs sind. Ergibt sich beim Laden neu.
 var coming: PackedInt32Array = PackedInt32Array()
 
@@ -51,7 +63,8 @@ static func create(new_id: int, new_type: StringName, at_node: int, for_player: 
 
 
 func to_array() -> Array:
-	return [id, String(type), node, player, phase, stock, built_in, steps_done, crew, settlers, animals, outbox, exhausted, quiet_until, product, cycles]
+	return [id, String(type), node, player, phase, stock, built_in, steps_done, crew, settlers, animals, outbox, exhausted, quiet_until, product, cycles,
+		garrison, soldiers, holds_land, accepts_coins, training, besieger, guard]
 
 
 static func from_array(source: Array) -> Building:
@@ -69,4 +82,11 @@ static func from_array(source: Array) -> Building:
 	building.quiet_until = source[13]
 	building.product = source[14]
 	building.cycles = source[15]
+	building.garrison.assign(source[16])
+	building.soldiers = source[17]
+	building.holds_land = source[18]
+	building.accepts_coins = source[19]
+	building.training = source[20]
+	building.besieger = source[21]
+	building.guard = source[22]
 	return building

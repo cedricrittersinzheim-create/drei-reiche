@@ -6,7 +6,7 @@ func test_headquarters_holds_the_starting_goods() -> void:
 	var sim: GameSim = _colony()
 	var hq: Building = _hq(sim)
 	check_eq(hq.stock, sim.data.start_wares, "Anfangsbestand")
-	check_eq(people(sim, 0), sim.data.start_settlers, "Anfangsbevölkerung")
+	check_eq(people(sim, 0), sim.data.start_settlers + sim.data.start_soldiers, "Anfangsbevölkerung")
 	check_eq(hq.animals, sim.data.start_pack_animals, "Lasttiere")
 	order(sim, K.DEMOLISH, hq.node)
 	order(sim, K.DEMOLISH, _hq_flag(sim))
@@ -34,7 +34,7 @@ func test_carrier_walks_from_headquarters() -> void:
 	check(ticks >= sim.data.road_walk_ticks * 3 - 1, "Er braucht die volle Gehzeit (%d)" % ticks)
 	check_eq(sim.transport.carriers[segment.carriers[0]].index, segment.middle(), "Er wartet in der Mitte")
 	order(sim, K.DEMOLISH, from + 2)
-	check_eq(people(sim, 0), sim.data.start_settlers, "Nach dem Abriss ist er noch da")
+	check_eq(people(sim, 0), sim.data.start_settlers + sim.data.start_soldiers, "Nach dem Abriss ist er noch da")
 	_until(sim, 400, func() -> bool: return sim.economy.settlers.size() == 1, "Er kehrt heim")
 	check_eq(_hq(sim).settlers, sim.data.start_settlers - 1, "Alle außer dem Lagerarbeiter sind frei")
 
@@ -134,7 +134,7 @@ func test_demolishing_a_site_keeps_people_and_reroutes_wares() -> void:
 		order(sim, K.DEMOLISH, site.node)
 		check(not sim.buildings.has(site.id), "Abgerissen")
 		_until(sim, 3000, func() -> bool: return sim.transport.wares.is_empty() and sim.economy.settlers.size() == 1, "Aufgeräumt nach %d" % delay)
-		check_eq(people(sim, 0), sim.data.start_settlers, "Alle Menschen noch da")
+		check_eq(people(sim, 0), sim.data.start_settlers + sim.data.start_soldiers, "Alle Menschen noch da")
 		check(_sum(sim.transport.lost[0]) <= inside + 1, "Höchstens der Bestand geht verloren")
 
 
@@ -145,13 +145,13 @@ func test_cut_off_settler_walks_home() -> void:
 	_until(sim, 6000, func() -> bool: return _is_done(hut) and hut.crew != 0 and sim.economy.settlers[hut.crew].task == Settler.Task.INSIDE, "Holzfäller zieht ein")
 	order(sim, K.DEMOLISH, sim.transport.houses.flag_of(hut))
 	_until(sim, 3000, func() -> bool: return sim.economy.settlers.size() == 1, "Alle Reisenden sind zurück")
-	check_eq(people(sim, 0), sim.data.start_settlers, "Niemand verschwindet")
+	check_eq(people(sim, 0), sim.data.start_settlers + sim.data.start_soldiers, "Niemand verschwindet")
 
 
 func test_newcomers_arrive_only_when_settlers_are_scarce() -> void:
 	var sim: GameSim = _colony()
 	_run(sim, sim.data.population_arrival * 2)
-	check_eq(people(sim, 0), sim.data.start_settlers, "Genug freie Siedler")
+	check_eq(people(sim, 0), sim.data.start_settlers + sim.data.start_soldiers, "Genug freie Siedler")
 	_hq(sim).settlers = 0
 	var before: int = people(sim, 0)
 	_run(sim, sim.data.population_arrival * 3)
@@ -197,6 +197,6 @@ func test_demolished_storehouse_sends_its_people_home() -> void:
 	_hq(sim).animals -= 2
 	store.animals += 2
 	order(sim, K.DEMOLISH, store.node)
-	check_eq(people(sim, 0), sim.data.start_settlers, "Niemand verschwindet")
+	check_eq(people(sim, 0), sim.data.start_settlers + sim.data.start_soldiers, "Niemand verschwindet")
 	_until(sim, 3000, func() -> bool: return sim.economy.settlers.size() == 1, "Alle sind im Hauptquartier")
 	check_eq(_hq(sim).animals, sim.data.start_pack_animals, "Auch die Lasttiere")

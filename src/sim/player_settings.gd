@@ -13,11 +13,21 @@ var tool_targets: PackedInt32Array = PackedInt32Array()
 var shares: Dictionary[String, int] = {}
 
 
+## Besatzung an der Grenze und im Hinterland, 0 = ein Mann bis max_level = voll.
+var border_level: int
+var interior_level: int
+## So viele freie Siedler bleiben je Lager vom Militär verschont.
+var reserve: int
+
+
 func _init(game_data: GameData) -> void:
 	data = game_data
 	limits.resize(data.wares.size())
 	limits.fill(NO_LIMIT)
 	tool_targets.resize(data.wares.size())
+	border_level = data.border_level
+	interior_level = data.interior_level
+	reserve = data.reserve
 
 
 func share(type: int, consumer: StringName) -> int:
@@ -33,7 +43,7 @@ func _key(type: int, consumer: StringName) -> String:
 
 
 func to_array() -> Array:
-	return [limits, tool_targets, shares]
+	return [limits, tool_targets, shares, border_level, interior_level, reserve]
 
 
 static func from_array(game_data: GameData, source: Array) -> PlayerSettings:
@@ -41,4 +51,7 @@ static func from_array(game_data: GameData, source: Array) -> PlayerSettings:
 	settings.limits = source[0]
 	settings.tool_targets = source[1]
 	settings.shares.assign(source[2])
+	settings.border_level = source[3]
+	settings.interior_level = source[4]
+	settings.reserve = source[5]
 	return settings

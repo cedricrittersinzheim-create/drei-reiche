@@ -3,10 +3,12 @@ extends RefCounted
 ## Ein Siedler unterwegs oder in seinem Betrieb. Träger auf ihrem Abschnitt
 ## führt Transport als Carrier; freie Siedler zählt das Lager.
 
-enum Job { CARRIER, PACK_ANIMAL, LEVELER, BUILDER, WORKER, PORTER, GEOLOGIST }
+enum Job { CARRIER, PACK_ANIMAL, LEVELER, BUILDER, WORKER, PORTER, GEOLOGIST, SOLDIER }
 ## TRAVEL zum Arbeitsplatz, HOME ins Lager, INSIDE im Gebäude, OUT zum
 ## Arbeitsort, WORK dort tätig, BACK zur Flagge, ENTER ins Gebäude.
-enum Task { TRAVEL, HOME, INSIDE, OUT, WORK, BACK, ENTER }
+## Soldaten: MARCH zum Ziel und warten davor, SIEGE Zweikampf am Tor, STORM
+## hinein; SALLY dem Angreifer entgegen, DEFEND Zweikampf, RETREAT zurück.
+enum Task { TRAVEL, HOME, INSIDE, OUT, WORK, BACK, ENTER, MARCH, SIEGE, STORM, SALLY, DEFEND, RETREAT }
 
 const NOTHING: int = -1
 
@@ -34,6 +36,12 @@ var flag: int = HexGrid.NONE
 var samples: int = 0
 ## Jäger: verfolgtes Tier, 0 = keins.
 var prey: int = 0
+## Soldat: Rang, Gesundheit, Zielgebäude, Heimatgebäude und Gegner im Zweikampf.
+var rank: int = 0
+var health: int = 0
+var target: int = 0
+var origin: int = 0
+var foe: int = 0
 
 
 static func create(for_player: int, new_job: int, at_node: int) -> Settler:
@@ -41,6 +49,13 @@ static func create(for_player: int, new_job: int, at_node: int) -> Settler:
 	settler.player = for_player
 	settler.job = new_job
 	settler.trail = PackedInt32Array([at_node])
+	return settler
+
+
+static func soldier(for_player: int, at_node: int, state: Vector2i) -> Settler:
+	var settler: Settler = create(for_player, Job.SOLDIER, at_node)
+	settler.rank = state.x
+	settler.health = state.y
 	return settler
 
 
@@ -66,7 +81,7 @@ func forget_trail() -> void:
 
 
 func to_array() -> Array:
-	return [id, player, job, task, house, segment, trail, at, progress, timer, spot, load, load_house, tool, flag, samples, prey]
+	return [id, player, job, task, house, segment, trail, at, progress, timer, spot, load, load_house, tool, flag, samples, prey, rank, health, target, origin, foe]
 
 
 static func from_array(source: Array) -> Settler:
@@ -88,4 +103,9 @@ static func from_array(source: Array) -> Settler:
 	settler.flag = source[14]
 	settler.samples = source[15]
 	settler.prey = source[16]
+	settler.rank = source[17]
+	settler.health = source[18]
+	settler.target = source[19]
+	settler.origin = source[20]
+	settler.foe = source[21]
 	return settler

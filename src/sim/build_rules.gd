@@ -9,6 +9,7 @@ enum Reason {
 	OK, OUTSIDE_TERRITORY, BORDER, OCCUPIED, BAD_GROUND, NEEDS_MOUNTAIN,
 	TOO_STEEP, TOO_CRAMPED, FLAG_TOO_CLOSE, NO_FLAG_SPOT, NO_COAST,
 	NO_ROUTE, ROAD_TOO_LONG, ROAD_TOO_SHORT, NEEDS_FLAG,
+	MILITARY_TOO_CLOSE,
 }
 
 const REASON_TEXT: Dictionary[int, String] = {
@@ -27,6 +28,7 @@ const REASON_TEXT: Dictionary[int, String] = {
 	Reason.ROAD_TOO_LONG: "Die Straße wäre zu lang",
 	Reason.ROAD_TOO_SHORT: "Die Straße braucht mindestens zwei Kanten",
 	Reason.NEEDS_FLAG: "Wähle eine eigene Flagge am Berg",
+	Reason.MILITARY_TOO_CLOSE: "Zu nah an einem anderen Militärgebäude",
 }
 
 ## Diese Nachbarn belegt ein großes Gebäude zusätzlich.

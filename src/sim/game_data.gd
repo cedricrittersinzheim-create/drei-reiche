@@ -60,12 +60,28 @@ class BuildingDef:
 	var size: int  ## BuildRules.BuildClass
 	var cost: Dictionary[StringName, int] = {}
 	var description: String
-	## null, solange das Gebäude noch keine Aufgabe im Spiel hat.
+	## null, wenn hier niemand etwas herstellt.
 	var work: WorkDef = null
+	## null, wenn das Gebäude keine Soldaten aufnimmt.
+	var military: MilitaryDef = null
 	## Lagert Waren und beherbergt freie Siedler.
 	var storage: bool = false
 	## Steht von Anfang an und kann weder gebaut noch abgerissen werden.
 	var headquarters: bool = false
+
+
+class MilitaryDef:
+	extends RefCounted
+	var soldiers: int
+	var coins: int
+	var radius: int
+
+
+class RankDef:
+	extends RefCounted
+	var name: String
+	var health: int
+	var strength: int
 
 
 class TerrainDef:
@@ -82,6 +98,8 @@ class WareDef:
 	var name: String
 	var is_tool: bool = false
 	var is_food: bool = false
+	## Ein Siedler braucht je eine davon, um Soldat zu werden.
+	var is_recruiting: bool = false
 
 
 class SlopeRule:
@@ -113,7 +131,6 @@ var sea_level: int
 var harbor_coast_radius: int
 var harbor_min_water: int
 var start_territory_radius: int
-var start_vision_radius: int
 var start_settlers: int
 var start_pack_animals: int
 ## Anfangsbestand je Warenart.
@@ -124,6 +141,28 @@ var build_ticks: int
 var population_min_free: int
 var population_arrival: int
 var scout_vision_radius: int
+## Dienstgrade vom niedrigsten zum höchsten.
+var ranks: Array[RankDef] = []
+var start_soldiers: int
+var recruit_ticks: int
+var promote_ticks: int
+var heal_ticks: int
+var blow_ticks: int
+## Abstand, in dem Soldaten ein Gebäude nacheinander verlassen.
+var leave_ticks: int
+var attack_radius: int
+## So viele Knoten liegen mindestens zwischen zwei Militärgebäuden.
+var military_spacing: int
+## So viel weiter als sein Gebiet blickt ein Militärgebäude.
+var vision_margin: int
+var soldier_vision: int
+var max_level: int
+var border_level: int
+var interior_level: int
+var max_reserve: int
+var reserve: int
+## Warenart, mit der Soldaten befördert werden.
+var coin: int = -1
 var tree_stages: int
 var tree_growth_min: int
 var tree_growth_max: int
@@ -248,9 +287,6 @@ func _parse_rules(source: Dictionary) -> void:
 	harbor_min_water = _integer(harbor, "min_water_triangles", "rules.harbor", 1, 100000)
 	var start: Dictionary = _entry(source.get("start"), "rules.start")
 	start_territory_radius = _integer(start, "territory_radius", "rules.start", 2, 30)
-	start_vision_radius = _integer(start, "vision_radius", "rules.start", 2, 40)
-	if start_vision_radius < start_territory_radius:
-		errors.append("rules.start: Sichtweite kleiner als das Startgebiet.")
 	start_settlers = _integer(start, "settlers", "rules.start", 1, 10000)
 	start_pack_animals = _integer(start, "pack_animals", "rules.start", 0, 10000)
 	var stock: Dictionary = _entry(start.get("wares"), "rules.start.wares")
@@ -259,6 +295,8 @@ func _parse_rules(source: Dictionary) -> void:
 		var type: int = _ware(id, id, "rules.start.wares")
 		if type >= 0:
 			start_wares[type] = _integer(stock, id, "rules.start.wares", 0, 10000)
+	start_soldiers = _integer(start, "soldiers", "rules.start", 1, 10000)
+	_parse_military(_entry(source.get("military"), "rules.military"))
 	var construction: Dictionary = _entry(source.get("construction"), "rules.construction")
 	level_ticks = _integer(construction, "level_ticks", "rules.construction", 1, 100000)
 	build_ticks = _integer(construction, "build_ticks", "rules.construction", 1, 100000)
@@ -322,6 +360,35 @@ func _parse_rules(source: Dictionary) -> void:
 		errors.append("rules.map_sizes: Mindestens eine Kartengröße nötig.")
 
 
+func _parse_military(source: Dictionary) -> void:
+	var path: String = "rules.military"
+	for item: Variant in _array(source, "ranks", path):
+		var entry: Dictionary = _entry(item, path + ".ranks")
+		var rank: RankDef = RankDef.new()
+		rank.name = _text(entry, "name", path + ".ranks")
+		rank.health = _integer(entry, "health", path + ".ranks", 1, 1000)
+		rank.strength = _integer(entry, "strength", path + ".ranks", 1, 1000)
+		if not ranks.is_empty() and (rank.health < ranks.back().health or rank.strength < ranks.back().strength):
+			errors.append("%s.ranks: '%s' ist schwächer als der Rang davor." % [path, rank.name])
+		ranks.append(rank)
+	if ranks.is_empty():
+		errors.append("%s: Mindestens ein Rang nötig." % path)
+	recruit_ticks = _integer(source, "recruit_ticks", path, 10, 1000000)
+	promote_ticks = _integer(source, "promote_ticks", path, 1, 1000000)
+	heal_ticks = _integer(source, "heal_ticks", path, 1, 1000000)
+	blow_ticks = _integer(source, "blow_ticks", path, 1, 10000)
+	leave_ticks = _integer(source, "leave_ticks", path, 1, 10000)
+	attack_radius = _integer(source, "attack_radius", path, 1, 60)
+	military_spacing = _integer(source, "spacing", path, 4, 30)
+	vision_margin = _integer(source, "vision_margin", path, 1, 20)
+	soldier_vision = _integer(source, "soldier_vision", path, 1, 20)
+	max_level = _integer(source, "max_level", path, 1, 100)
+	border_level = _integer(source, "border_level", path, 0, max_level)
+	interior_level = _integer(source, "interior_level", path, 0, max_level)
+	max_reserve = _integer(source, "max_reserve", path, 0, 10000)
+	reserve = _integer(source, "reserve", path, 0, max_reserve)
+
+
 func _parse_buildings(source: Dictionary) -> void:
 	_check_file(source)
 	for item: Variant in _array(source, "buildings", "buildings"):
@@ -351,6 +418,14 @@ func _parse_buildings(source: Dictionary) -> void:
 			headquarters = def.id
 		if entry.has("work"):
 			def.work = _parse_work(_entry(entry["work"], path + ".work"), path + ".work")
+		if entry.has("military"):
+			var military: Dictionary = _entry(entry["military"], path + ".military")
+			def.military = MilitaryDef.new()
+			def.military.soldiers = _integer(military, "soldiers", path + ".military", 1, 100)
+			def.military.coins = _integer(military, "coins", path + ".military", 1, 100)
+			def.military.radius = _integer(military, "radius", path + ".military", 2, 30)
+			if def.work != null or def.storage:
+				errors.append("%s: Ein Militärgebäude kann nicht zugleich Betrieb oder Lager sein." % path)
 		if total == 0 and not def.headquarters:
 			errors.append("%s: Baukosten dürfen nicht leer sein." % path)
 		if buildings.has(def.id):
@@ -448,9 +523,17 @@ func _parse_wares(source: Dictionary) -> void:
 			continue
 		def.is_tool = entry.get("use") == "tool"
 		def.is_food = entry.get("use") == "food"
-		if entry.has("use") and not def.is_tool and not def.is_food:
+		def.is_recruiting = entry.get("use") == "recruit"
+		var is_coin: bool = entry.get("use") == "promotion"
+		if is_coin:
+			if coin >= 0:
+				errors.append("wares: Nur eine Ware kann der Beförderung dienen.")
+			coin = wares.size()
+		if entry.has("use") and not def.is_tool and not def.is_food and not def.is_recruiting and not is_coin:
 			errors.append("wares.%s: Unbekannte Verwendung '%s'." % [def.id, entry["use"]])
 		wares.append(def)
+	if coin < 0:
+		errors.append("wares: Eine Ware zur Beförderung fehlt.")
 	if wares.is_empty():
 		errors.append("wares: Mindestens eine Ware nötig.")
 

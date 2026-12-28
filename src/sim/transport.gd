@@ -55,6 +55,7 @@ func _init(road_rules: RoadRules, players: int) -> void:
 			order.append(type)
 		ranks.append(order)
 		houses.settings.append(PlayerSettings.new(data))
+		houses.realms.append(Houses.Realm.NONE)
 		created.append(_zeros())
 		delivered.append(_zeros())
 		used.append(_zeros())
@@ -105,7 +106,7 @@ func build_road(path: PackedInt32Array, player: int, with_flags: bool) -> void:
 		if map.object_kind[end] != WorldMap.Obj.FLAG:
 			put_flag(end, player)
 	var segment: RoadSegment = _add_segment(player, path)
-	if not houses.has_storage(player):
+	if houses.realms[player] == Houses.Realm.NONE:
 		_add_carrier(segment, Carrier.Kind.SETTLER, 0)
 	if with_flags:
 		for i: int in range(2, path.size() - 2):
@@ -226,7 +227,7 @@ func _split(old: RoadSegment, node: int) -> void:
 		else:
 			half.carriers.append(carrier_id)
 	for half: RoadSegment in halves:
-		if not has_settler(half) and not houses.has_storage(half.player):
+		if not has_settler(half) and houses.realms[half.player] == Houses.Realm.NONE:
 			_add_carrier(half, Carrier.Kind.SETTLER, half.end_index(node))
 
 
@@ -293,13 +294,17 @@ func place_ware(type: int, flag: RoadFlag, for_house: int, tick: int) -> void:
 
 
 ## Bester erreichbarer Empfänger: zuerst Gebäude mit Bedarf, dann Lager und
-## Testabnehmer. Werkzeug geht zum Hauptquartier, wo neue Siedler ankommen.
+## Testabnehmer. Werkzeug und Ausrüstung gehen zum Hauptquartier, wo neue
+## Siedler ankommen.
 ## x = Flagge, y = Gebäude; bei Gleichstand die nähere, dann die kleinere Flagge.
 func _find_target(from: int, player: int, type: int) -> Vector2i:
 	var needy: Array[Vector2i] = []
 	var least: int = 0
 	var stores: Array[Vector2i] = []
 	var main_store: Array[Vector2i] = []
+	# Wer Soldat wird, braucht alles am selben Ort.
+	var to_main: bool = data.wares[type].is_tool or data.wares[type].is_recruiting
+	var hub: Building = houses.main_storage(player) if to_main else null
 	for building: Building in houses.all.values():
 		if building.player != player:
 			continue
@@ -315,7 +320,7 @@ func _find_target(from: int, player: int, type: int) -> Vector2i:
 				needy.append(place)
 		elif houses.is_storage(building):
 			stores.append(place)
-			if data.wares[type].is_tool and houses.def_of(building).headquarters:
+			if building == hub:
 				main_store.append(place)
 	for sink: int in _sinks:
 		if _sinks[sink] == player:
@@ -696,7 +701,7 @@ func _send_pack_animals() -> void:
 		if not overloaded or segment.carriers.size() > 1 or segment.wants_animal:
 			continue
 		if _waiting_ware(network.flags[segment.first()], id) != null or _waiting_ware(network.flags[segment.last()], id) != null:
-			if houses.has_storage(segment.player):
+			if houses.realms[segment.player] != Houses.Realm.NONE:
 				segment.wants_animal = true
 			else:
 				_add_carrier(segment, Carrier.Kind.PACK_ANIMAL, 0)
@@ -719,6 +724,7 @@ func to_dict() -> Dictionary:
 	for setting: PlayerSettings in houses.settings:
 		setting_list.append(setting.to_array())
 	return {
+		"realms": houses.realms,
 		"settings": setting_list,
 		"houses": house_list,
 		"routes_changed": _routes_changed,
@@ -746,6 +752,7 @@ static func from_dict(road_rules: RoadRules, source: Dictionary) -> Transport:
 	transport.lost.assign(source["lost"])
 	transport.used.assign(source["used"])
 	transport._routes_changed = source["routes_changed"]
+	transport.houses.realms = source["realms"]
 	for entry: Array in source["settings"]:
 		transport.houses.settings.append(PlayerSettings.from_array(transport.data, entry))
 	for entry: Array in source["houses"]:

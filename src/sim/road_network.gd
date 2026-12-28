@@ -59,6 +59,25 @@ func add_segment(player: int, path: PackedInt32Array) -> RoadSegment:
 	return segment
 
 
+## Straßenrichtungen eines Knotens: 1, 2, 4 = nach O, SO, SW; 8 = Straße hier.
+func road_bits(node: int, map: WorldMap) -> int:
+	var ids: Array[int] = []
+	if map.object_kind[node] == WorldMap.Obj.ROAD:
+		ids.append(map.object_ref[node])
+	elif flags.has(node):
+		ids.assign(flags[node].segments)
+	var bits: int = 0
+	for id: int in ids:
+		var path: PackedInt32Array = segments[id].path
+		var i: int = path.find(node)
+		bits |= 8
+		for dir: int in 3:
+			var near: int = map.grid.neighbor(node, dir)
+			if (i > 0 and near == path[i - 1]) or (i < path.size() - 1 and near == path[i + 1]):
+				bits |= 1 << dir
+	return bits
+
+
 func remove_segment(id: int) -> void:
 	var segment: RoadSegment = segments[id]
 	segments.erase(id)

@@ -23,6 +23,8 @@ var rules: BuildRules
 var transport: Transport
 var economy: Economy
 var forest: Forest
+var territory: Territory
+var military: Military
 var vision: Array[Vision] = []
 ## Dasselbe Verzeichnis wie transport.houses.all.
 var buildings: Dictionary[int, Building]:
@@ -43,7 +45,6 @@ static func new_game(game_data: GameData, seed_value: int, size: int, players: i
 	sim.map = MapGenerator.generate(game_data, seed_value, size, players)
 	for player: int in players:
 		sim.vision.append(Vision.new(sim.map.grid))
-		sim.vision[player].add_source(0, sim.map.starts[player], game_data.start_vision_radius)
 	sim.claim_start_territory()
 	sim.rules = BuildRules.new(sim.map, game_data)
 	sim.rules.update()
@@ -52,7 +53,7 @@ static func new_game(game_data: GameData, seed_value: int, size: int, players: i
 	sim.forest.schedule_all(0)
 	sim.economy.wildlife.populate()
 	for player: int in players:
-		sim.economy.place_headquarters(sim.map.starts[player], player)
+		sim.place_headquarters(sim.map.starts[player], player)
 	sim.rules.update()
 	return sim
 
@@ -71,6 +72,25 @@ func start_systems(players: int) -> void:
 	transport = Transport.new(RoadRules.new(rules), players)
 	forest = Forest.new(map, data, map_seed)
 	economy = Economy.new(transport, forest, map_seed)
+	territory = Territory.new(economy, vision)
+	military = Military.new(territory, map_seed)
+
+
+func place_headquarters(node: int, player: int) -> void:
+	economy.place_headquarters(node, player)
+	territory.claim(buildings[map.object_ref[node]])
+
+
+## Prüft den Bauplatz samt Abstand zwischen Militärgebäuden.
+func check_placement(node: int, player: int, id: StringName) -> int:
+	var def: GameData.BuildingDef = data.buildings[id]
+	var reason: int = rules.check_building(node, player, def.size)
+	if reason == BuildRules.Reason.OK and def.military != null:
+		for building: Building in buildings.values():
+			var other: GameData.BuildingDef = data.buildings[building.type]
+			if (other.military != null or other.headquarters) and map.grid.distance(node, building.node) < data.military_spacing:
+				return BuildRules.Reason.MILITARY_TOO_CLOSE
+	return reason
 
 
 func player_count() -> int:
@@ -91,12 +111,41 @@ func step() -> void:
 		rules.update()
 	transport.step(tick)
 	economy.step(tick)
+	military.step(tick)
+	economy.take_in_dismissed()
 	_report_losses()
 	for notice: Economy.Notice in economy.notices:
 		_announce(notice.player, notice.node, notice.text, notice.is_error)
 	economy.notices.clear()
 	forest.step(tick)
 	rules.update()
+	for sight: Vision in vision:
+		if not sight.forgotten.is_empty():
+			remember(sight, sight.forgotten.keys())
+			sight.forgotten.clear()
+
+
+## Hält für einen Spieler fest, was auf den Knoten steht, die er nicht mehr sieht.
+func remember(sight: Vision, nodes: Array[int]) -> void:
+	for node: int in nodes:
+		if sight.sees(node):
+			continue
+		sight.known_owner[node] = map.owner[node]
+		sight.known_kind[node] = map.object_kind[node] if map.object_kind[node] >= WorldMap.Obj.FLAG else WorldMap.Obj.NONE
+		sight.known_look[node] = look_of(node)
+		sight.known_road[node] = transport.network.road_bits(node, map)
+
+
+## Aussehen eines Bauwerks: Nummer des Gebäudes, +128 für eine Baustelle.
+## Bei einem Feld die Wuchsstufe.
+func look_of(node: int) -> int:
+	match map.object_kind[node]:
+		WorldMap.Obj.BUILDING, WorldMap.Obj.BUILDING_PART:
+			var building: Building = buildings[map.object_ref[node]]
+			return data.buildings.keys().find(building.type) + (0 if building.phase == Building.Phase.DONE else 128)
+		WorldMap.Obj.FIELD:
+			return map.object_data[node]
+	return 0
 
 
 ## Übergibt aufgelaufene Ereignisse und leert die Liste.
@@ -108,6 +157,8 @@ func take_events() -> Array[SimEvent]:
 
 func _execute(command: SimCommand) -> void:
 	if command.player < 0 or command.player >= player_count() or not map.grid.is_valid(command.node):
+		return
+	if transport.houses.realms[command.player] == Houses.Realm.DEFEATED:
 		return
 	match command.kind:
 		SimCommand.Kind.PLACE_FLAG:
@@ -139,6 +190,33 @@ func _execute(command: SimCommand) -> void:
 			_send_geologist(command)
 		SimCommand.Kind.SET_STOCK_LIMIT, SimCommand.Kind.SET_TOOL_TARGET, SimCommand.Kind.SET_SHARE:
 			_change_setting(command)
+		SimCommand.Kind.ATTACK:
+			_attack(command)
+		SimCommand.Kind.SET_COINS:
+			var house: Building = buildings.get(_house_at(command.node))
+			if house != null and house.player == command.player and data.buildings[house.type].military != null:
+				house.accepts_coins = command.value != 0
+		SimCommand.Kind.SET_MILITARY:
+			var settings: PlayerSettings = transport.houses.settings[command.player]
+			match command.building:
+				&"border":
+					settings.border_level = clampi(command.value, 0, data.max_level)
+				&"interior":
+					settings.interior_level = clampi(command.value, 0, data.max_level)
+				&"reserve":
+					settings.reserve = clampi(command.value, 0, data.max_reserve)
+
+
+func _attack(command: SimCommand) -> void:
+	if command.value < 1:
+		return
+	var target: Building = buildings.get(_house_at(command.node))
+	if target == null or not target.holds_land or target.player == command.player \
+			or vision[command.player].state_of(target.node) == Vision.State.UNKNOWN:
+		_report(command, "Hier steht kein gegnerisches Militärgebäude", true)
+		return
+	var problem: String = military.attack(command.player, target, command.value)
+	_report(command, "Der Angriff beginnt" if problem.is_empty() else problem, not problem.is_empty())
 
 
 func _send_geologist(command: SimCommand) -> void:
@@ -216,7 +294,7 @@ func _place_building(command: SimCommand) -> void:
 		_report(command, "Unbekanntes Gebäude", true)
 		return
 	var def: GameData.BuildingDef = data.buildings[command.building]
-	var reason: int = rules.check_building(command.node, command.player, def.size)
+	var reason: int = check_placement(command.node, command.player, def.id)
 	if reason != BuildRules.Reason.OK:
 		_report(command, BuildRules.REASON_TEXT[reason], true)
 		return
@@ -235,16 +313,23 @@ func _demolish(command: SimCommand) -> void:
 	if house != 0 and data.buildings[buildings[house].type].headquarters:
 		_report(command, "Das Hauptquartier kann nicht abgerissen werden", true)
 		return
+	if house != 0 and buildings[house].besieger != 0:
+		_report(command, "Das Gebäude wird gerade angegriffen", true)
+		return
 	match map.object_kind[command.node]:
 		WorldMap.Obj.BUILDING, WorldMap.Obj.BUILDING_PART:
 			var done: bool = buildings[house].phase == Building.Phase.DONE
-			economy.remove(house)
+			territory.raze(house)
+			military.check_defeat(command.player)
 			_report(command, "Gebäude abgerissen" if done else "Baustelle aufgehoben", false)
 		WorldMap.Obj.FLAG:
 			# Ohne Flagge verliert ein Gebäude seinen Anschluss und fällt mit.
 			if house != 0:
-				economy.remove(house)
-			transport.remove_flag(command.node)
+				territory.raze(house)
+				military.check_defeat(command.player)
+			# Mit dem Land kann die Flagge schon gefallen sein.
+			if map.object_kind[command.node] == WorldMap.Obj.FLAG:
+				transport.remove_flag(command.node)
 			_report(command, "Flagge entfernt", false)
 		WorldMap.Obj.ROAD:
 			transport.remove_road(map.object_ref[command.node])
@@ -309,6 +394,7 @@ func to_dict() -> Dictionary:
 		"commands": command_list,
 		"transport": transport.to_dict(),
 		"economy": economy.to_dict(),
+		"military": military.to_dict(),
 	}
 
 
@@ -339,6 +425,9 @@ static func from_dict(game_data: GameData, source: Dictionary) -> GameSim:
 	sim.forest.restore()
 	sim.economy = Economy.new(sim.transport, sim.forest, sim.map_seed)
 	sim.economy.restore(source["economy"])
+	sim.territory = Territory.new(sim.economy, sim.vision)
+	sim.military = Military.new(sim.territory, sim.map_seed)
+	sim.military.restore(source["military"])
 	return sim
 
 
@@ -354,7 +443,7 @@ func add_missing_headquarters() -> void:
 			for node: int in map.grid.nodes_in_radius(place, 2):
 				_clear_site(node)
 			rules.update()
-		economy.place_headquarters(place, player)
+		place_headquarters(place, player)
 		rules.update()
 
 
@@ -368,7 +457,7 @@ func _free_site(player: int) -> int:
 
 func _clear_site(node: int) -> void:
 	if _house_at(node) != 0:
-		economy.remove(_house_at(node))
+		territory.raze(_house_at(node))
 	match map.object_kind[node]:
 		WorldMap.Obj.FLAG:
 			transport.remove_flag(node)
