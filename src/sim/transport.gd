@@ -278,6 +278,11 @@ func _run_sources(tick: int) -> void:
 ## Legt eine Ware an eine Flagge mit freiem Platz. Ist sie bereits für ein
 ## Gebäude bestellt, geht sie dorthin, sonst sucht sie sich einen Empfänger.
 func place_ware(type: int, flag: RoadFlag, for_house: int, tick: int) -> void:
+	var place: Vector2i = Vector2i(Ware.NOWHERE, 0)
+	if for_house == 0:
+		place = _find_target(flag.node, flag.player, type)
+		if place.y != 0 and houses.is_storage(houses.all[place.y]):
+			for_house = _take_over_order(flag, type)
 	var ware: Ware = Ware.new()
 	ware.id = next_ware_id
 	next_ware_id += 1
@@ -290,7 +295,24 @@ func place_ware(type: int, flag: RoadFlag, for_house: int, tick: int) -> void:
 		ware.house = for_house
 		ware.target = houses.flag_of(houses.all[for_house])
 	else:
-		_aim(ware, _find_target(flag.node, flag.player, type), tick)
+		_aim(ware, place, tick)
+
+
+## Wartet in einem Lager noch ein Auftrag für diese Ware, geht sie selbst zum
+## Besteller und das Lager behält seine. Sonst liefe alles doppelt durch die
+## Hände des einen Lagerarbeiters. Liefert das Gebäude oder 0.
+func _take_over_order(flag: RoadFlag, type: int) -> int:
+	for store: Building in houses.all.values():
+		if store.player != flag.player:
+			continue
+		for i: int in store.outbox.size():
+			var order: Vector2i = store.outbox[i]
+			if order.x != type or not houses.all.has(order.y) or network.ticks_between(flag.node, houses.flag_of(houses.all[order.y])) < 0:
+				continue
+			store.outbox.remove_at(i)
+			store.stock[type] += 1
+			return order.y
+	return 0
 
 
 ## Bester erreichbarer Empfänger: zuerst Gebäude mit Bedarf, dann Lager und
@@ -539,11 +561,26 @@ func _walk_through_door(segment: RoadSegment, carrier: Carrier) -> bool:
 		return false
 	carrier.door = 0
 	carrier.progress = 0
-	if carrier.fetch == 0 and has_room(network.flags[segment.other_end(flag)]):
-		var back: Ware = _waiting_ware(network.flags[flag], segment.id)
-		if back != null:
-			_assign(back, segment, carrier)
+	if carrier.fetch == 0:
+		_take_back(segment, carrier, flag)
 	return true
+
+
+## Verspricht dem Träger eine Ware für den Rückweg. Ist drüben alles voll, geht
+## das nur im Tausch gegen eine, die von dort herüber will. Ohne den Tausch
+## käme an einer viel befahrenen Straße die Gegenrichtung nie an die Reihe.
+func _take_back(segment: RoadSegment, carrier: Carrier, node: int) -> void:
+	var other: RoadFlag = network.flags[segment.other_end(node)]
+	var back: Ware = _waiting_ware(network.flags[node], segment.id)
+	if back == null:
+		return
+	if has_room(other):
+		_assign(back, segment, carrier)
+		return
+	var swapped: Ware = _waiting_ware(other, segment.id)
+	if swapped != null:
+		_assign(back, segment, carrier)
+		_assign(swapped, segment, carrier)
 
 
 func _look_for_work(segment: RoadSegment, carrier: Carrier) -> void:
@@ -565,7 +602,9 @@ func _look_for_work(segment: RoadSegment, carrier: Carrier) -> void:
 		if best == null or _rank(ware) < _rank(best) or (_rank(ware) == _rank(best) and walk < best_walk):
 			best = ware
 			best_walk = walk
-	if best != null:
+	if best != null and blocked != null:
+		_take_back(segment, carrier, blocked.node)
+	elif best != null:
 		_assign(best, segment, carrier)
 	elif blocked != null:
 		_resolve_jam(blocked)
@@ -635,10 +674,8 @@ func _put_down(segment: RoadSegment, carrier: Carrier) -> void:
 	if ware.house != 0 and ware.target == here.node:
 		carrier.door = 1
 		return
-	if carrier.fetch == 0 and has_room(network.flags[segment.other_end(here.node)]):
-		var back: Ware = _waiting_ware(here, segment.id)
-		if back != null:
-			_assign(back, segment, carrier)
+	if carrier.fetch == 0:
+		_take_back(segment, carrier, here.node)
 	var arrived: bool = ware.target == here.node
 	if not arrived and carrier.fetch == 0 and here.wares.size() >= data.flag_capacity:
 		return # Der zugesagte Platz wird gleich frei.

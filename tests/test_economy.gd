@@ -200,3 +200,24 @@ func test_demolished_storehouse_sends_its_people_home() -> void:
 	check_eq(people(sim, 0), sim.data.start_settlers + sim.data.start_soldiers, "Niemand verschwindet")
 	_until(sim, 3000, func() -> bool: return sim.economy.settlers.size() == 1, "Alle sind im Hauptquartier")
 	check_eq(_hq(sim).animals, sim.data.start_pack_animals, "Auch die Lasttiere")
+
+
+func test_fresh_ware_takes_over_a_waiting_order() -> void:
+	var sim: GameSim = _colony()
+	var mill: Building = _ready_house(sim, &"saegewerk", Vector2i(5, 0))
+	var hq: Building = _hq(sim)
+	var logs: int = sim.data.ware_index(&"staemme")
+	var waiting: Callable = func() -> int: return hq.outbox.count(Vector2i(logs, mill.id))
+	_until(sim, 200, func() -> bool: return waiting.call() > 1, "Das Lager hat Aufträge")
+	var orders: int = waiting.call()
+	var stock: int = hq.stock[logs]
+	var coming: int = mill.coming[logs]
+	var flag: RoadFlag = sim.transport.network.flags[_hq_flag(sim)]
+	sim.transport.created[0][logs] += 1
+	sim.transport.place_ware(logs, flag, 0, sim.tick)
+	var ware: Ware = sim.transport.wares[flag.wares[-1]]
+	check_eq(ware.house, mill.id, "Die frische Ware geht direkt zum Sägewerk")
+	check_eq(waiting.call(), orders - 1, "Ein Auftrag weniger")
+	check_eq(hq.stock[logs], stock + 1, "Das Lager behält seine")
+	check_eq(mill.coming[logs], coming, "Bestellt bleibt gleich viel")
+	_check_all(sim, "Nach der Übernahme")

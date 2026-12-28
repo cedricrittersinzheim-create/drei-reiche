@@ -76,6 +76,48 @@ func test_two_full_neighbours_swap() -> void:
 	check_eq(_sum(sim.transport.delivered[0]), 16, "Alle Waren angekommen")
 
 
+## Zwei volle Zuflüsse belegen jeden Platz an der Kreuzung sofort neu. Trotzdem
+## muss weiterkommen, was gegen den Strom will.
+func test_counter_traffic_is_not_starved() -> void:
+	var sim: GameSim = flat_sim(32)
+	var grid: HexGrid = sim.map.grid
+	var hub: int = grid.index(12, 12)
+	var goal: int = hub - 4
+	var far: int = hub + 4
+	var arms: PackedInt32Array = PackedInt32Array([grid.index(12, 8), grid.index(12, 16)])
+	_road(sim, goal, hub)
+	_road(sim, hub, far)
+	for arm: int in arms:
+		_road(sim, arm, hub)
+	_depot(sim, K.DEV_SET_SINK, goal)
+	_depot(sim, K.DEV_SET_SINK, far)
+	for i: int in 9000:
+		for arm: int in arms:
+			var flag: RoadFlag = sim.transport.network.flags[arm]
+			while flag.wares.size() < sim.data.flag_capacity and sim.transport.has_room(flag):
+				_put(sim, arm, goal)
+		if i == 4000:
+			for k: int in 4:
+				_put(sim, goal, far)
+		sim.step()
+		if i % 100 == 0:
+			_check_all(sim, "Gegenstrom, Takt %d" % i)
+	for ware: Ware in sim.transport.wares.values():
+		check(ware.target != far, "Alles kam gegen den Strom an")
+	check(sim.transport.delivered[0][0] > 40, "Auch der Hauptstrom fließt (%d)" % sim.transport.delivered[0][0])
+
+
+func _put(sim: GameSim, node: int, target: int) -> void:
+	var ware: Ware = Ware.new()
+	ware.id = sim.transport.next_ware_id
+	sim.transport.next_ware_id += 1
+	ware.node = node
+	ware.target = target
+	sim.transport.wares[ware.id] = ware
+	sim.transport.created[0][0] += 1
+	sim.transport.network.flags[node].wares.append(ware.id)
+
+
 func test_lasting_load_brings_a_pack_animal() -> void:
 	var sim: GameSim = flat_sim()
 	var a: int = sim.map.grid.index(4, 12)
