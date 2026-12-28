@@ -5,7 +5,7 @@ Es wurden keine Inhalte aus kommerziellen Spielen verwendet, nachgezeichnet oder
 | Asset | Quelle | Lizenz |
 |---|---|---|
 | `assets/icons/app_icon.svg`, `assets/icons/build_icons.svg` | Eigenständig für dieses Projekt als SVG geschrieben | Projekteigen |
-| Alle 3D-Modelle (Bäume, Felsen, Flagge, Grenzstein, Baustelle, Rohbauten, Gebäude, Pflanzen, Träger, Handwerker, Lasttier, Waren) | Zur Laufzeit erzeugt in `src/view/asset_library.gd` | Projekteigen |
+| Alle 3D-Modelle (Bäume, Felsen, Flagge, Grenzstein, Baustelle, Rohbauten, Gebäude, Pflanzen, Träger, Handwerker, Lasttier, Wild, Felder, Fundschilder, Waren) | Zur Laufzeit erzeugt in `src/view/asset_library.gd` und `src/view/industry_models.gd` | Projekteigen |
 | Gelände-, Wasser- und Objektshader | `shaders/` | Projekteigen |
 | Rauschtexturen | Zur Laufzeit mit `FastNoiseLite` aus Godot erzeugt | Projekteigen, Engine: MIT |
 | Schrift der Oberfläche | Standardschrift von Godot (Open Sans) | SIL Open Font License 1.1 |
@@ -24,4 +24,6 @@ Kennungen: `tree_0` bis `tree_3` (je auch mit `_far`), `rock_0` bis `rock_2`, `g
 `flag`, `border`, `carrier`, `donkey`, `source`, `sink`, `ware_` + Kennung aus `data/wares.json`,
 `site_2` bis `site_6` und `ghost_2` bis `ghost_6` (2 klein, 3 mittel, 4 groß, 5 Bergwerk, 6 Hafen),
 `frame_` + Größe + `_1` bis `_3` (Rohbau), `house_` + Kennung aus `data/buildings.json` (Gebäude mit Aufgabe, übrige nutzen `ghost_`),
-`person_level`, `person_build`, `person_fell`, `person_plant`, `person_quarry`, `person_craft`.
+`person_level`, `person_build`, `person_fell`, `person_plant`, `person_quarry`, `person_craft`,
+`person_fish`, `person_hunt`, `person_farm`, `person_mine`, `person_geologist`, `deer`, `field_0` bis `field_3` (Wuchsstufe),
+`sign_` + Vorkommen (0 bis 4) + `_` + Menge (0 bis 3).

@@ -7,8 +7,8 @@ Nach jedem Meilenstein: Bericht, dann auf „Weiter“ warten.
 | M1 | Gelände, Bauklassen, Kamera, Bauvorschau | **fertig** |
 | M2 | Flaggen, Straßen, Träger, einzelne Waren, Staus | **fertig** |
 | M3 | Hauptquartier, Bauphasen, Holz- und Steinkette | **fertig** |
-| M4 | Nahrung, Bergbau, Metall, Werkzeuge, Geologen | offen, als Nächstes |
-| M5 | Militär, Gebiet, Kampf, Sieg | offen |
+| M4 | Nahrung, Bergbau, Metall, Werkzeuge, Geologen | **fertig** |
+| M5 | Militär, Gebiet, Kampf, Sieg | offen, als Nächstes |
 | M6 | KI, vollständige Partie | offen |
 | M7 | Drei Völker, Hafen und Schiffe | offen |
 | M8 | Finale Grafik, Sound, Tutorial, Balancing, Export | offen |
@@ -49,12 +49,24 @@ Nach jedem Meilenstein: Bericht, dann auf „Weiter“ warten.
 - [x] Lagerhaus als zweites Lager, Gebäudefenster, Vorratsanzeige
 - [x] Tests: Waren- und Menschenbilanz, Bau, Produktion, Abriss in jeder Phase, Speichern, Umwandlung alter Stände
 
+## M4: erledigt
+
+- [x] 29 Waren, davon 11 Werkzeuge; 18 neue Betriebe mit Aufgabe
+- [x] Nahrung: Brunnen, Bauernhof mit Feldern, Mühle, Bäckerei, Fischer, Jäger, Schweinezucht, Metzgerei, Brauerei, Lasttierzucht
+- [x] Bergbau: Vorkommen je Knoten, vier Bergwerke, die Nahrung verbrauchen und sich erschöpfen
+- [x] Metall: Schmelze, Schlosserei, Waffenschmiede, Münzprägerei
+- [x] Jeder Beruf braucht sein Werkzeug; es kehrt mit dem Siedler ins Lager zurück
+- [x] Geologe untersucht den Berg um eine Flagge und stellt Schilder auf (G)
+- [x] Wild und Fischbestände, die sich erholen
+- [x] Wirtschaftsfenster (T): Transport, Verteilung, Werkzeugvorrat, Bestandsgrenzen
+- [x] Startgebiet reicht bis in den Berg; jeder Startplatz erreicht alle vier Vorkommen
+- [x] Tests: jede Kette, Werkzeugkreislauf, Vorgaben, Geologe, Speichern in jeder Arbeit, Umwandlung alter Stände
+
 ## Vorgemerkt
 
-- M4: Neue Berufe brauchen Werkzeug; bisher kann jeder freie Siedler jeden Beruf.
-- M4: Bestandsgrenzen und Verteilung der Waren auf Betriebe einstellbar machen.
+- M5: Bier, Schwerter, Schilde und Münzen werden erst vom Militär verbraucht.
+
 - M5: Startgebiet und Sicht an das Hauptquartier koppeln, sobald Gebäude Gebiet halten und verlieren können.
-- M4: Vorkommen je Bergknoten in Kartenerzeugung und Spielstand.
 - M5: Gegnerische Gebäude im erkundeten Gebiet mit letztem bekannten Stand zeigen.
 - M7: Karte mit Fluss für das Wüstenvolk.
 - M8: Helligkeit der niedrigsten Browser-Stufe (ohne Schatten) angleichen.

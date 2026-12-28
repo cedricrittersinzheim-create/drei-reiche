@@ -24,11 +24,13 @@ Ohne Grafikkarte: `xvfb-run -a -s "-screen 0 1600x900x24"` voranstellen (Softwar
 - `data/` Regeln, Gebäude, Waren, Untergründe, Farben. Wird beim Start geprüft (`GameData`, `VisualConfig`).
 - `src/sim/` Simulation. Nur `RefCounted`, kein Szenenbaum, keine Grafik.
   - `RoadRules` Wegsuche und Bauprüfung, `RoadNetwork` Flaggen, Abschnitte und Routen, `Transport` Waren und Träger.
-  - `Houses` Gebäudeverzeichnis und Bedarf, `Economy` Baustellen, Betriebe, Lager und Siedler, `Forest` Baumwuchs.
+  - `Houses` Gebäudeverzeichnis und Bedarf, `Economy` Baustellen, Betriebe, Lager und Siedler, `Forest` Bäume und Felder.
+  - `Production` was ein Betrieb als Nächstes herstellt und woran es hakt, `PlayerSettings` Vorgaben des Spielers.
+  - `DepositPlacer` Vorkommen, `Geology` Schilder des Geologen, `Wildlife` Wild und Fische.
 - `src/view/` 3D-Darstellung. Liest die Simulation, ändert sie nie.
 - `src/ui/` Oberfläche. `src/app/` Einstieg, Tastenbelegung, Taktgeber.
 - `assets/models/` Ersatzmodelle, siehe `ASSETS.md`.
-- `tests/` je Datei ein eigener Prozess, laufen parallel.
+- `tests/` je Datei ein eigener Prozess, laufen parallel. `EconomyCase` Hilfen für Betriebe, `SettlementBuilder` baut Siedlungen wie ein Spieler.
 
 ## Feste Regeln
 

@@ -1,7 +1,13 @@
 extends SceneTree
 ## Startet das echte Spiel, bedient es über Eingabeereignisse und legt Bilder ab.
 ## Aufruf: godot --path . -s tools/shots.gd -- Zielordner [Szene ...]
-## Szenen: menue uebersicht baumodus vorschau strasse waren bauen siedlung nebel nah
+## Szenen: menue uebersicht baumodus vorschau strasse waren bauen siedlung industrie berg felder wirtschaft nebel nah
+
+const STARTERS: Array[StringName] = [&"holzfaeller", &"foerster", &"saegewerk", &"steinmetz", &"lagerhaus"]
+const INDUSTRY: Array[StringName] = [
+	&"bauernhof", &"kohlemine", &"eisenmine", &"muehle", &"baeckerei", &"brunnen", &"schweinezucht", &"metzgerei", &"brauerei",
+	&"eisenschmelze", &"schlosserei", &"waffenschmiede", &"muenzpraegerei", &"jaeger", &"fischer", &"lasttierzucht",
+]
 
 var _main: Main
 var _folder: String
@@ -16,7 +22,7 @@ func _run() -> void:
 	_folder = arguments[0]
 	var scenes: PackedStringArray = arguments.slice(1)
 	if scenes.is_empty():
-		scenes = ["menue", "uebersicht", "baumodus", "vorschau", "strasse", "waren", "bauen", "siedlung", "nebel", "nah"]
+		scenes = ["menue", "uebersicht", "baumodus", "vorschau", "strasse", "waren", "bauen", "siedlung", "industrie", "berg", "felder", "wirtschaft", "nebel", "nah"]
 	_main = (load("res://src/app/main.tscn") as PackedScene).instantiate()
 	root.add_child(_main)
 	await _frames(3)
@@ -77,6 +83,30 @@ func _scene(scene: String) -> void:
 			_settlement(12000)
 			rig.distance = 24.0
 			_main.view.select_house(1)
+		"industrie", "berg":
+			_fill_store()
+			_settlement(9000, INDUSTRY)
+			_main.view.sim.queue(SimCommand.create(SimCommand.Kind.SEND_GEOLOGIST, 0, _flag_near_mine()))
+			for i: int in 2600:
+				_main.view.sim.step()
+			rig.distance = 30.0
+			rig.target += Vector3(0.0, 0.0, -9.0)
+			if scene == "berg":
+				rig.distance = 15.0
+				rig.target = _main.view.space.node_position(_flag_near_mine())
+		"felder":
+			_fill_store()
+			_settlement(9000, [&"bauernhof", &"jaeger"])
+			rig.distance = 15.0
+			rig.target = _main.view.space.node_position(_main.view.sim.buildings.values()[2].node)
+			for animal: Wildlife.Animal in _main.view.sim.economy.wildlife.animals.values().slice(0, 1):
+				animal.node = _main.view.sim.buildings.values()[2].node + 3
+				animal.next = animal.node
+		"wirtschaft":
+			_settlement(1500)
+			_press(KEY_T)
+			var window: EconomyPanel = _main.find_children("*", "EconomyPanel", true, false)[0]
+			window._show(1)
 		"nebel":
 			var start: int = _main.view.sim.map.starts[0]
 			_main.view.give_order(SimCommand.Kind.DEV_ADD_SCOUT, start + 14)
@@ -98,22 +128,28 @@ func _hq_flag() -> int:
 
 
 ## Die ersten Betriebe, mit Straßen am Hauptquartier, einige Zeit alt.
-func _settlement(ticks: int) -> void:
+func _settlement(ticks: int, houses: Array[StringName] = STARTERS) -> void:
 	var sim: GameSim = _main.view.sim
-	for id: StringName in [&"holzfaeller", &"foerster", &"saegewerk", &"steinmetz", &"lagerhaus"] as Array[StringName]:
-		for node: int in sim.map.grid.nodes_in_radius(sim.map.starts[0], 7):
-			var door: int = sim.map.grid.neighbor(node, HexGrid.Dir.SE)
-			if sim.map.grid.distance(node, sim.map.starts[0]) < 4 or sim.rules.check_building(node, 0, sim.data.buildings[id].size) != BuildRules.Reason.OK:
-				continue
-			var path: PackedInt32Array = sim.transport.rules.find_path(_hq_flag(), door, 0)
-			if sim.transport.rules.check_path(path, 0) == BuildRules.Reason.OK:
-				_main.view.give_order(SimCommand.Kind.PLACE_BUILDING, node, id)
-				sim.step()
-				sim.queue(SimCommand.road(0, path, true))
-				sim.step()
-				break
+	for id: StringName in houses:
+		SettlementBuilder.add(sim, 0, id)
 	for i: int in ticks:
 		sim.step()
+
+
+## Reichlich Waren und Siedler, damit ohne lange Vorarbeit alles gebaut wird.
+func _fill_store() -> void:
+	var sim: GameSim = _main.view.sim
+	sim.buildings.values()[0].settlers += 60
+	for type: int in sim.data.wares.size():
+		sim.buildings.values()[0].stock[type] += 60
+		sim.transport.created[0][type] += 60
+
+
+func _flag_near_mine() -> int:
+	for building: Building in _main.view.sim.buildings.values():
+		if building.type == &"kohlemine":
+			return _main.view.sim.transport.houses.flag_of(building)
+	return _hq_flag()
 
 
 ## Kleines Netz mit drei Quellen und einem Abnehmer, zwei Spielminuten alt.

@@ -33,22 +33,14 @@ func _initialize() -> void:
 ## Vier Siedlungen mit vielen Betrieben, die bauen und arbeiten.
 func _settlements(data: GameData) -> void:
 	var sim: GameSim = GameSim.new_game(data, 1, 128, 4)
-	var types: Array[StringName] = [&"holzfaeller", &"foerster", &"steinmetz", &"saegewerk"]
+	var types: Array[StringName] = data.building_order.filter(func(id: StringName) -> bool: return data.buildings[id].work != null)
 	for player: int in 4:
-		sim.buildings.values()[player].stock.fill(200)
+		sim.buildings.values()[player].stock.fill(300)
 		for type: int in data.wares.size():
-			sim.transport.created[player][type] = 200
-		var flag: int = sim.map.grid.neighbor(sim.map.starts[player], HexGrid.Dir.SE)
-		var made: int = 0
-		for node: int in sim.map.grid.nodes_in_radius(sim.map.starts[player], 9):
-			var type: StringName = types[made % types.size()]
-			if sim.rules.check_building(node, player, data.buildings[type].size) != BuildRules.Reason.OK:
-				continue
-			sim.queue(SimCommand.create(SimCommand.Kind.PLACE_BUILDING, player, node, type))
-			sim.step()
-			sim.queue(SimCommand.road(player, sim.transport.rules.find_path(flag, sim.map.grid.neighbor(node, HexGrid.Dir.SE), player), true))
-			sim.step()
-			made += 1
+			sim.transport.created[player][type] = 300
+		sim.buildings.values()[player].settlers = 200
+		for i: int in types.size() * 2:
+			SettlementBuilder.add(sim, player, types[i % types.size()])
 	for i: int in 6000:
 		sim.step()
 	var begin: int = Time.get_ticks_usec()

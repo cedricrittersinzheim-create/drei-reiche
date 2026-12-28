@@ -31,7 +31,7 @@
 | 27 | Große Gebäude dürfen an Straßen grenzen, solange ihre eigene Fläche frei ist | Sonst würde jede Straße Bauplätze ringsum zerstören. |
 | 28 | Jedes Gebäude gibt seine Bestellung im nächsten Lager auf; ältere Baustellen zuerst. Was kein Gebäude braucht, geht ins nächste Lager | Einfach nachvollziehbar. Einstellbare Verteilung folgt mit M4. |
 | 29 | Waren trägt der Träger bis ins Gebäude; hinaus bringt sie dessen Bewohner | Jeder Weg ist sichtbar, nichts springt. Ein Lager gibt nur eine Ware nach der anderen aus. |
-| 30 | Freie Siedler können jeden Beruf; Werkzeuge kommen mit M4 | M3 bleibt ohne Metallkette spielbar. |
+| 30 | Freie Siedler können jeden Beruf, sofern das Lager das Werkzeug dafür hat | Seit M4, siehe 40. |
 | 31 | Sind weniger als 10 Siedler frei, zieht alle 45 Sekunden einer ins Hauptquartier | Verhindert Stillstand; Werte in `data/rules.json`. |
 | 32 | Mittlere und große Bauplätze werden zuerst eingeebnet, kleine nicht. Fremde Gebäude bleiben unberührt, kein Hang wird steiler, als Straßen erlauben | Gelände ändert sich sichtbar, ohne Bestehendes zu zerstören. |
 | 33 | Abriss vernichtet gelagerte und verbaute Waren, der Siedler geht heim | Kein Kostentrick durch Bauen und Abreißen. |
@@ -40,6 +40,17 @@
 | 36 | Alte Spielstände bekommen ihr Hauptquartier auf dem nächsten freien großen Platz, sonst wird der Startplatz geräumt; Baustellen beginnen von vorn | Straßen und Waren bleiben erhalten. |
 | 37 | Wird eine Straße abgerissen, deren Träger gerade an einer vollen Flagge tauschen wollte, geht auch die zugesagte Ware verloren | Ihr Platz ist bereits vergeben; sonst liefe die Flagge über. |
 | 38 | Wer alle Bretter ohne Holzfäller und Sägewerk verbaut, kann nicht weiterbauen | Bewusst offen; Hinweis im Tutorial (M8). |
+| 39 | Startgebiet Radius 12 statt 9, der garantierte Berg liegt näher | Bergbau muss vor der Gebietserweiterung (M5) möglich sein. |
+| 40 | Der Siedler nimmt das Werkzeug aus demselben Lager mit, aus dem er kommt; neues Werkzeug geht zum Hauptquartier | Dort kommen auch neue Siedler an. |
+| 41 | Der Schlosser fertigt zuerst, worauf ein Betrieb wartet, dann den eingestellten Vorrat, sonst nichts | Kein Eisen wird ungefragt verbraucht. |
+| 42 | Träger, Planierer und Bauarbeiter brauchen kein Werkzeug | Sonst könnte ein Spieler sich ganz festfahren. |
+| 43 | Bergwerke nehmen Fisch, Brot oder Fleisch, eine Einheit je Fund | Einfache Regel, jede Nahrungskette zählt gleich viel. |
+| 44 | Vorkommen sind endlich, höchstens 30 je Knoten, ein Bergwerk erreicht zwei Knoten Umkreis | Bergwerke müssen umziehen, Geologen bleiben nützlich. |
+| 45 | Knappe Waren: Baustellen zuerst, dann der im Verhältnis zu seinem Anteil am schlechtesten versorgte Betrieb | Anteile 0 bis 5, Standard 3. |
+| 46 | Bestandsgrenzen zählen nur, was im Lager liegt | Was unterwegs ist, kommt noch dazu. |
+| 47 | Die Waffenschmiede fertigt Schwert und Schild abwechselnd | Das Militär braucht beides. |
+| 48 | Schilder des Geologen sieht nur sein Spieler; sie verschwinden nach 10 Minuten | Vorkommen ändern sich durch Abbau. |
+| 49 | Alte Spielstände bekommen Werkzeuge, Vorkommen, Wild und das größere Startgebiet, aber kein neues Gelände | Liegt der Berg dort weiter weg, ist Bergbau erst mit der Gebietserweiterung (M5) möglich. |
 
 ## Offen
 
