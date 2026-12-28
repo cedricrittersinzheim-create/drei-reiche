@@ -8,6 +8,7 @@ enum BuildClass { NONE, FLAG, SMALL, MEDIUM, LARGE, MINE, HARBOR }
 enum Reason {
 	OK, OUTSIDE_TERRITORY, BORDER, OCCUPIED, BAD_GROUND, NEEDS_MOUNTAIN,
 	TOO_STEEP, TOO_CRAMPED, FLAG_TOO_CLOSE, NO_FLAG_SPOT, NO_COAST,
+	NO_ROUTE, ROAD_TOO_LONG, ROAD_TOO_SHORT,
 }
 
 const REASON_TEXT: Dictionary[int, String] = {
@@ -22,6 +23,9 @@ const REASON_TEXT: Dictionary[int, String] = {
 	Reason.FLAG_TOO_CLOSE: "Zu nah an einer anderen Flagge",
 	Reason.NO_FLAG_SPOT: "Kein Platz für die Flagge am Eingang",
 	Reason.NO_COAST: "Kein offenes Gewässer in der Nähe",
+	Reason.NO_ROUTE: "Kein begehbarer Weg dorthin",
+	Reason.ROAD_TOO_LONG: "Die Straße wäre zu lang",
+	Reason.ROAD_TOO_SHORT: "Die Straße braucht mindestens zwei Kanten",
 }
 
 ## Diese Nachbarn belegt ein großes Gebäude zusätzlich.
@@ -105,8 +109,9 @@ func check_building(node: int, player: int, size: int) -> int:
 	return reason
 
 
+## Auf einer Straße darf eine Flagge stehen; sie teilt den Abschnitt.
 func check_flag(node: int, player: int) -> int:
-	var reason: int = _check_site(node, player)
+	var reason: int = _check_site(node, player, true)
 	if reason != Reason.OK:
 		return reason
 	var usable: bool = false
@@ -118,6 +123,10 @@ func check_flag(node: int, player: int) -> int:
 		if map.object_kind[grid.neighbor(node, dir)] == WorldMap.Obj.FLAG:
 			return Reason.FLAG_TOO_CLOSE
 	return Reason.OK
+
+
+func is_walkable(triangle: int) -> bool:
+	return _walkable[map.terrain[triangle]] == 1
 
 
 ## Zusätzlich belegte Knoten einer Gebäudegröße.
@@ -138,7 +147,7 @@ static func class_allows(node_class: int, size: int) -> bool:
 	return node_class >= size
 
 
-func _check_site(node: int, player: int) -> int:
+func _check_site(node: int, player: int, road_allowed: bool = false) -> int:
 	if not grid.is_valid(node) or map.owner[node] != player:
 		return Reason.OUTSIDE_TERRITORY
 	if grid.is_edge(node):
@@ -146,7 +155,8 @@ func _check_site(node: int, player: int) -> int:
 	for dir: int in HexGrid.DIR_COUNT:
 		if map.owner[grid.neighbor(node, dir)] != player:
 			return Reason.BORDER
-	if map.object_kind[node] != WorldMap.Obj.NONE:
+	var kind: int = map.object_kind[node]
+	if kind != WorldMap.Obj.NONE and not (road_allowed and kind == WorldMap.Obj.ROAD):
 		return Reason.OCCUPIED
 	return Reason.OK
 
@@ -191,7 +201,9 @@ func _check_large(node: int) -> int:
 	for dir: int in HexGrid.DIR_COUNT:
 		var kind: int = map.object_kind[grid.neighbor(node, dir)]
 		var is_entrance: bool = dir == HexGrid.Dir.SE and kind == WorldMap.Obj.FLAG
-		if kind != WorldMap.Obj.NONE and not is_entrance:
+		# Straßen stören nur dort, wo das Gebäude selbst steht.
+		var is_passing_road: bool = kind == WorldMap.Obj.ROAD and not LARGE_FOOTPRINT.has(dir)
+		if kind != WorldMap.Obj.NONE and not is_entrance and not is_passing_road:
 			return Reason.TOO_CRAMPED
 	return Reason.OK
 

@@ -5,7 +5,7 @@ extends RefCounted
 ## damit abhängige Systeme erfahren, welche Knoten betroffen sind.
 
 enum Terrain { MEADOW, FOREST, MOUNTAIN, SAND, SWAMP, WATER, SNOW }
-enum Obj { NONE, TREE, ROCK, FLAG, BUILDING, BUILDING_PART }
+enum Obj { NONE, TREE, ROCK, FLAG, BUILDING, BUILDING_PART, ROAD }
 
 const TERRAIN_COUNT: int = 7
 const NO_OWNER: int = 255
@@ -17,7 +17,7 @@ var terrain: PackedByteArray
 var object_kind: PackedByteArray
 ## Baum: Art | Wuchsstufe << 4.  Fels: Menge | Form << 4.  Flagge: Spieler.
 var object_data: PackedByteArray
-## Gebäudekennung für BUILDING und BUILDING_PART, sonst 0.
+## Gebäudekennung für BUILDING und BUILDING_PART, Abschnitt für ROAD, sonst 0.
 var object_ref: PackedInt32Array
 ## Takt der nächsten Wuchsstufe, 0 = ausgewachsen oder kein Baum.
 var growth_tick: PackedInt32Array
@@ -32,6 +32,8 @@ var changed_objects: Dictionary[int, bool] = {}
 var changed_owner: Dictionary[int, bool] = {}
 ## Knoten, deren Bauklasse neu berechnet werden muss.
 var dirty_classes: Dictionary[int, bool] = {}
+## Knoten mit neuer Höhe; das Straßennetz rechnet dort die Gehzeiten nach.
+var dirty_heights: Dictionary[int, bool] = {}
 
 
 func _init(map_width: int, map_height: int) -> void:
@@ -58,6 +60,7 @@ func set_height(node: int, value: int) -> void:
 	if heights[node] == value:
 		return
 	heights[node] = value
+	dirty_heights[node] = true
 	changed_ground[node] = true
 	_mark_classes(node)
 

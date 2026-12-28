@@ -1,0 +1,133 @@
+class_name RoadRules
+extends RefCounted
+## Wo eine Straße verlaufen darf, wie lange ein Schritt dauert und welcher
+## Weg über das Gelände der schnellste ist. Vorschau und Bau nutzen dieselben
+## Prüfungen.
+
+const R: Dictionary = BuildRules.Reason
+
+var map: WorldMap
+var grid: HexGrid
+var data: GameData
+var rules: BuildRules
+
+
+func _init(build_rules: BuildRules) -> void:
+	rules = build_rules
+	map = rules.map
+	grid = rules.grid
+	data = rules.data
+
+
+## Takte für eine Kante. Bergauf dauert länger, bergab so lange wie eben.
+func step_ticks(from: int, to: int) -> int:
+	return data.road_walk_ticks + data.road_uphill_ticks * maxi(0, map.heights[to] - map.heights[from])
+
+
+func path_ticks(path: PackedInt32Array) -> int:
+	var total: int = 0
+	for i: int in range(1, path.size()):
+		total += step_ticks(path[i - 1], path[i])
+	return total
+
+
+## Anfang und Ende: eigene Flagge oder ein Platz, an den eine passt.
+func check_end(node: int, player: int) -> int:
+	if grid.is_valid(node) and map.object_kind[node] == WorldMap.Obj.FLAG and map.owner[node] == player:
+		return R.OK
+	return rules.check_flag(node, player)
+
+
+func check_path(path: PackedInt32Array, player: int) -> int:
+	if path.size() < 3:
+		return R.ROAD_TOO_SHORT
+	if path.size() - 1 > data.road_max_edges:
+		return R.ROAD_TOO_LONG
+	var last: int = path.size() - 1
+	for end: int in [path[0], path[last]]:
+		var reason: int = check_end(end, player)
+		if reason != R.OK:
+			return reason
+	if grid.distance(path[0], path[last]) < 2:
+		return R.FLAG_TOO_CLOSE
+	var seen: Dictionary[int, bool] = {path[0]: true}
+	for i: int in range(1, path.size()):
+		if seen.has(path[i]) or not grid.is_valid(path[i]):
+			return R.NO_ROUTE
+		seen[path[i]] = true
+		if i < last and not _is_free(path[i], player):
+			return R.OCCUPIED if map.owner[path[i]] == player else R.OUTSIDE_TERRITORY
+		var dir: int = _direction(path[i - 1], path[i])
+		if dir < 0 or not _edge_ok(path[i - 1], dir):
+			return R.NO_ROUTE
+	return R.OK
+
+
+## Schnellster Weg für Hin- und Rückweg zusammen; leer, wenn es keinen gibt.
+## Bei Gleichstand entscheidet die Knotennummer.
+func find_path(from: int, to: int, player: int) -> PackedInt32Array:
+	if not grid.is_valid(from) or not grid.is_valid(to) or from == to:
+		return PackedInt32Array()
+	var per_edge: int = data.road_walk_ticks * 2
+	var cost: Dictionary[int, int] = {from: 0}
+	var previous: Dictionary[int, int] = {}
+	var closed: Dictionary[int, bool] = {}
+	var queue: IntHeap = IntHeap.new()
+	queue.push(grid.distance(from, to) * per_edge, from)
+	while not queue.is_empty():
+		var node: int = queue.pop().y
+		if node == to:
+			break
+		if closed.has(node):
+			continue
+		closed[node] = true
+		for dir: int in HexGrid.DIR_COUNT:
+			var next: int = grid.neighbor(node, dir)
+			if next == HexGrid.NONE or closed.has(next) or (next != to and not _is_free(next, player)) or not _edge_ok(node, dir):
+				continue
+			var total: int = cost[node] + step_ticks(node, next) + step_ticks(next, node)
+			if not cost.has(next) or total < cost[next]:
+				cost[next] = total
+				previous[next] = node
+				queue.push(total + grid.distance(next, to) * per_edge, next)
+	if not previous.has(to):
+		return PackedInt32Array()
+	var path: PackedInt32Array = PackedInt32Array([to])
+	while path[path.size() - 1] != from:
+		path.append(previous[path[path.size() - 1]])
+	path.reverse()
+	return path
+
+
+## Zwischenknoten müssen frei sein und im eigenen Gebiet liegen.
+func _is_free(node: int, player: int) -> bool:
+	return map.owner[node] == player and not grid.is_edge(node) and map.object_kind[node] == WorldMap.Obj.NONE
+
+
+func _direction(from: int, to: int) -> int:
+	for dir: int in HexGrid.DIR_COUNT:
+		if grid.neighbor(from, dir) == to:
+			return dir
+	return -1
+
+
+## Eine Kante ist begehbar, wenn wenigstens ein Dreieck daneben es ist.
+func _edge_ok(node: int, dir: int) -> bool:
+	var next: int = grid.neighbor(node, dir)
+	if absi(map.heights[next] - map.heights[node]) > data.road_max_step:
+		return false
+	var left: int
+	var right: int
+	match dir:
+		HexGrid.Dir.E:
+			left = grid.neighbor(node, HexGrid.Dir.NE) * 2
+			right = node * 2 + 1
+		HexGrid.Dir.SE:
+			left = node * 2
+			right = node * 2 + 1
+		HexGrid.Dir.SW:
+			left = node * 2
+			right = grid.neighbor(node, HexGrid.Dir.W) * 2 + 1
+		_:
+			return _edge_ok(next, dir - 3)
+	return (left >= 0 and rules.is_walkable(left)) or (right >= 0 and rules.is_walkable(right))

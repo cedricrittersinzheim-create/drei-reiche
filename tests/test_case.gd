@@ -31,6 +31,7 @@ static func flat_sim(size: int = 24) -> GameSim:
 	sim.map.starts.append(size * size / 2 + size / 2)
 	sim.vision.append(Vision.new(sim.map.grid))
 	sim.rules = BuildRules.new(sim.map, game_data)
+	sim.transport = Transport.new(RoadRules.new(sim.rules), 1)
 	return sim
 
 

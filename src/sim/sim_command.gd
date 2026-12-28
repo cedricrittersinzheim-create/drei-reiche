@@ -3,12 +3,18 @@ extends RefCounted
 ## Einzige Möglichkeit, von außen in die Simulation einzugreifen.
 ## Spieler und KI verwenden dieselben Befehle.
 
-enum Kind { PLACE_FLAG, PLACE_BUILDING, DEMOLISH, DEV_ADD_SCOUT, DEV_REMOVE_SCOUTS }
+enum Kind { PLACE_FLAG, PLACE_BUILDING, DEMOLISH, DEV_ADD_SCOUT, DEV_REMOVE_SCOUTS,
+	BUILD_ROAD, SET_TRANSPORT_RANK, DEV_SET_SOURCE, DEV_SET_SINK, DEV_CLEAR_DEPOT }
 
 var kind: int
 var player: int
 var node: int
+## Kennung eines Gebäudes oder einer Ware, je nach Befehl.
 var building: StringName
+## BUILD_ROAD: alle Knoten von der ersten bis zur letzten Flagge.
+var path: PackedInt32Array = PackedInt32Array()
+## BUILD_ROAD: 1 = Flaggen entlang der Straße. SET_TRANSPORT_RANK: neuer Rang, 0 = zuerst.
+var value: int = 0
 
 
 static func create(command_kind: int, by_player: int, at_node: int = 0, type: StringName = &"") -> SimCommand:
@@ -20,9 +26,25 @@ static func create(command_kind: int, by_player: int, at_node: int = 0, type: St
 	return command
 
 
+static func road(by_player: int, along: PackedInt32Array, with_flags: bool = false) -> SimCommand:
+	var command: SimCommand = create(Kind.BUILD_ROAD, by_player, along[0] if not along.is_empty() else 0)
+	command.path = along
+	command.value = 1 if with_flags else 0
+	return command
+
+
+static func transport_rank(by_player: int, ware: StringName, rank: int) -> SimCommand:
+	var command: SimCommand = create(Kind.SET_TRANSPORT_RANK, by_player, 0, ware)
+	command.value = rank
+	return command
+
+
 func to_array() -> Array:
-	return [kind, player, node, String(building)]
+	return [kind, player, node, String(building), path, value]
 
 
 static func from_array(source: Array) -> SimCommand:
-	return create(source[0], source[1], source[2], StringName(str(source[3])))
+	var command: SimCommand = create(source[0], source[1], source[2], StringName(str(source[3])))
+	command.path = source[4]
+	command.value = source[5]
+	return command

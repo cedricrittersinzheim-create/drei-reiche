@@ -1,0 +1,10 @@
+{
+  "wares": [
+    {"id": "staemme",  "name": "Stämme"},
+    {"id": "bretter",  "name": "Bretter"},
+    {"id": "steine",   "name": "Steine"},
+    {"id": "fisch",    "name": "Fisch"},
+    {"id": "kohle",    "name": "Kohle"},
+    {"id": "eisen",    "name": "Eisen"}
+  ]
+}

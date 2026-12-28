@@ -3,7 +3,7 @@ extends RefCounted
 ## Versionierte Spielstände: Kennung, Version, Prüfsumme, komprimierte Daten.
 
 const MAGIC: String = "DREIREICHE"
-const VERSION: int = 1
+const VERSION: int = 2
 const QUICK_SLOT: String = "schnell"
 const AUTO_SLOT: String = "auto"
 
@@ -46,16 +46,49 @@ static func decode(game_data: GameData, bytes: PackedByteArray) -> LoadResult:
 	if not header is Dictionary or header.get("magic") != MAGIC:
 		result.error = "Die Datei ist kein Spielstand."
 		return result
-	if header["version"] != VERSION:
-		result.error = "Spielstand-Version %s wird nicht unterstützt (erwartet %d)." % [header["version"], VERSION]
+	var version: int = header["version"]
+	if version < 1 or version > VERSION:
+		result.error = "Spielstand-Version %s wird nicht unterstützt (höchstens %d)." % [version, VERSION]
 		return result
 	var payload: PackedByteArray = header["payload"]
 	var raw: PackedByteArray = payload.decompress(header["size"], FileAccess.COMPRESSION_ZSTD)
 	if _sha256(raw) != header["sha256"]:
 		result.error = "Der Spielstand ist beschädigt."
 		return result
-	result.sim = GameSim.from_dict(game_data, bytes_to_var(raw))
+	var state: Dictionary = bytes_to_var(raw)
+	if version < 2:
+		_upgrade_to_2(game_data, state)
+	result.sim = GameSim.from_dict(game_data, state)
 	return result
+
+
+## Version 2 brachte Straßen und Waren. Vorhandene Flaggen werden übernommen.
+static func _upgrade_to_2(game_data: GameData, state: Dictionary) -> void:
+	for command: Array in state["commands"]:
+		command.append_array([PackedInt32Array(), 0])
+	var kinds: PackedByteArray = state["object_kind"]
+	var owners: PackedByteArray = state["object_data"]
+	var flags: Array[Array] = []
+	for node: int in kinds.size():
+		if kinds[node] == WorldMap.Obj.FLAG:
+			flags.append(RoadFlag.create(node, owners[node]).to_array())
+	var order: PackedInt32Array = PackedInt32Array()
+	for type: int in game_data.wares.size():
+		order.append(type)
+	var zeros: PackedInt32Array = PackedInt32Array()
+	zeros.resize(order.size())
+	var ranks: Array[PackedInt32Array] = []
+	var counts: Array[Array] = [[], [], []]
+	var players: Array = state["vision"]
+	for player: int in players.size():
+		ranks.append(order.duplicate())
+		for list: Array in counts:
+			list.append(zeros.duplicate())
+	state["transport"] = {
+		"network": {"flags": flags, "segments": [], "next_segment_id": 1},
+		"wares": [], "carriers": [], "next_ware_id": 1, "next_carrier_id": 1,
+		"ranks": ranks, "created": counts[0], "delivered": counts[1], "lost": counts[2],
+	}
 
 
 ## Schreibt erst eine Zwischendatei, damit ein Abbruch den alten Stand nicht zerstört.

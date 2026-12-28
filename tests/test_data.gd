@@ -6,7 +6,7 @@ func _load(path: String) -> Dictionary:
 
 
 func _parse(terrain: Dictionary, rules: Dictionary, buildings: Dictionary) -> GameData:
-	return GameData.from_dictionaries(terrain, rules, buildings)
+	return GameData.from_dictionaries(terrain, rules, buildings, _load("res://data/wares.json"))
 
 
 func test_shipped_data_is_valid() -> void:
@@ -40,6 +40,14 @@ func test_broken_data_is_rejected_with_reason() -> void:
 	var loose: Dictionary = rules.duplicate(true)
 	loose["slope"]["large"]["direct"] = 9
 	check(not _parse(terrain, loose, buildings).is_valid(), "Groß lockerer als mittel")
+
+	var crowded: Dictionary = rules.duplicate(true)
+	crowded["transport"]["flag_capacity"] = 9
+	check(not _parse(terrain, crowded, buildings).is_valid(), "Mehr Waren je Flagge als erlaubt")
+
+	var wares: Dictionary = _load("res://data/wares.json")
+	wares["wares"].append(wares["wares"][0])
+	check(not GameData.from_dictionaries(terrain, rules, buildings, wares).is_valid(), "Ware doppelt")
 
 	var missing: Dictionary = rules.duplicate(true)
 	missing.erase("harbor")

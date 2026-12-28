@@ -27,6 +27,12 @@ class TerrainDef:
 	var use: String
 
 
+class WareDef:
+	extends RefCounted
+	var id: StringName
+	var name: String
+
+
 class SlopeRule:
 	extends RefCounted
 	var direct: int
@@ -46,6 +52,8 @@ var terrains: Array[TerrainDef] = []
 var buildings: Dictionary[StringName, BuildingDef] = {}
 ## Reihenfolge der Datendatei, für Menüs.
 var building_order: Array[StringName] = []
+## Reihenfolge ist zugleich die anfängliche Transportreihenfolge.
+var wares: Array[WareDef] = []
 var slopes: Dictionary[String, SlopeRule] = {}
 var map_sizes: Array[MapSize] = []
 var ticks_per_second: int
@@ -61,6 +69,16 @@ var tree_growth_min: int
 var tree_growth_max: int
 var tree_species: int
 var rock_max_amount: int
+var road_walk_ticks: int
+var road_uphill_ticks: int
+var road_max_step: int
+var road_max_edges: int
+var flag_capacity: int
+var lost_after_ticks: int
+var source_interval: int
+var source_max_waiting: int
+var load_window: int
+var pack_animal_load: int
 var max_players: int
 
 
@@ -68,19 +86,29 @@ static func load_default() -> GameData:
 	return from_dictionaries(
 		_read_json("res://data/terrain.json"),
 		_read_json("res://data/rules.json"),
-		_read_json("res://data/buildings.json"))
+		_read_json("res://data/buildings.json"),
+		_read_json("res://data/wares.json"))
 
 
-static func from_dictionaries(terrain: Dictionary, rules: Dictionary, building_data: Dictionary) -> GameData:
+static func from_dictionaries(terrain: Dictionary, rules: Dictionary, building_data: Dictionary, ware_data: Dictionary) -> GameData:
 	var data: GameData = GameData.new()
 	data._parse_terrains(terrain)
 	data._parse_rules(rules)
 	data._parse_buildings(building_data)
+	data._parse_wares(ware_data)
 	return data
 
 
 func is_valid() -> bool:
 	return errors.is_empty()
+
+
+## Nummer einer Ware oder -1.
+func ware_index(id: StringName) -> int:
+	for i: int in wares.size():
+		if wares[i].id == id:
+			return i
+	return -1
 
 
 static func _read_json(path: String) -> Dictionary:
@@ -154,6 +182,18 @@ func _parse_rules(source: Dictionary) -> void:
 		errors.append("rules.tree: 'growth_ticks_max' ist kleiner als 'growth_ticks_min'.")
 	var rock: Dictionary = _entry(source.get("rock"), "rules.rock")
 	rock_max_amount = _integer(rock, "max_amount", "rules.rock", 1, 15)
+	var road: Dictionary = _entry(source.get("road"), "rules.road")
+	road_walk_ticks = _integer(road, "walk_ticks", "rules.road", 1, 1000)
+	road_uphill_ticks = _integer(road, "uphill_ticks", "rules.road", 0, 1000)
+	road_max_step = _integer(road, "max_step", "rules.road", 0, 255)
+	road_max_edges = _integer(road, "max_edges", "rules.road", 2, 250)
+	var transport: Dictionary = _entry(source.get("transport"), "rules.transport")
+	flag_capacity = _integer(transport, "flag_capacity", "rules.transport", 1, 8)
+	lost_after_ticks = _integer(transport, "lost_after_ticks", "rules.transport", 1, 1000000)
+	source_interval = _integer(transport, "source_interval_ticks", "rules.transport", 1, 1000000)
+	source_max_waiting = _integer(transport, "source_max_waiting", "rules.transport", 1, 8)
+	load_window = _integer(transport, "load_window_ticks", "rules.transport", 1, 1000000)
+	pack_animal_load = _integer(transport, "pack_animal_load_percent", "rules.transport", 1, 100)
 	max_players = _integer(source, "max_players", "rules", 1, 4)
 	for item: Variant in _array(source, "map_sizes", "rules"):
 		var entry: Dictionary = _entry(item, "rules.map_sizes")
@@ -200,6 +240,21 @@ func _parse_buildings(source: Dictionary) -> void:
 			found = found or def.size == size_index + BuildRules.BuildClass.SMALL
 		if not found:
 			errors.append("buildings: Kein Gebäude der Größe '%s'." % SIZES[size_index])
+
+
+func _parse_wares(source: Dictionary) -> void:
+	_check_file(source)
+	for item: Variant in _array(source, "wares", "wares"):
+		var entry: Dictionary = _entry(item, "wares")
+		var def: WareDef = WareDef.new()
+		def.id = StringName(_text(entry, "id", "wares"))
+		def.name = _text(entry, "name", "wares.%s" % def.id)
+		if ware_index(def.id) >= 0:
+			errors.append("wares.%s: Kennung doppelt vergeben." % def.id)
+			continue
+		wares.append(def)
+	if wares.is_empty():
+		errors.append("wares: Mindestens eine Ware nötig.")
 
 
 func _check_file(source: Dictionary) -> void:
