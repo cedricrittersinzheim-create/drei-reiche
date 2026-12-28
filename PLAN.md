@@ -5,8 +5,8 @@ Nach jedem Meilenstein: Bericht, dann auf „Weiter“ warten.
 | Nr. | Inhalt | Status |
 |---|---|---|
 | M1 | Gelände, Bauklassen, Kamera, Bauvorschau | **fertig** |
-| M2 | Flaggen, Straßen, Träger, einzelne Waren, Staus | offen, als Nächstes |
-| M3 | Hauptquartier, Bauphasen, Holz- und Steinkette | offen |
+| M2 | Flaggen, Straßen, Träger, einzelne Waren, Staus | **fertig** |
+| M3 | Hauptquartier, Bauphasen, Holz- und Steinkette | offen, als Nächstes |
 | M4 | Nahrung, Bergbau, Metall, Werkzeuge, Geologen | offen |
 | M5 | Militär, Gebiet, Kampf, Sieg | offen |
 | M6 | KI, vollständige Partie | offen |
@@ -26,20 +26,29 @@ Nach jedem Meilenstein: Bericht, dann auf „Weiter“ warten.
 - [x] Automatische Tests, 2-Stunden-Lauf, Benchmark, Bildschirmfotos
 - [x] Browser-Version, GitHub-Ablauf und automatische Bildqualität
 
-## M2: geplant
+## M2: erledigt
 
-- [ ] Straßenbau mit Vorschau, Wegsuche über das Gelände, Steigungskosten
-- [ ] Straßennetz aus Abschnitten, Routen mit Cache und gezielter Invalidierung
-- [ ] Waren als einzelne Objekte mit Ort, Ziel und Zustand; höchstens 8 je Flagge
-- [ ] Ein Träger je Abschnitt, Rückweg mit Ware, Lasttier bei Dauerlast
-- [ ] Straßenabriss: neue Route oder Verlust; Transportreihenfolge einstellbar
-- [ ] Bauregeln: Straßen belegen Knoten
-- [ ] Testaufbau mit Quelle und Senke als Entwicklerwerkzeug, bis M3 das Hauptquartier bringt
-- [ ] Tests: Warenerhalt, Staus, Wegänderungen, Speichern unterwegs
+- [x] Straßenbau mit Vorschau, Wegsuche über das Gelände, Steigungskosten
+- [x] Straßennetz aus Abschnitten, Routen mit Cache und gezielter Invalidierung
+- [x] Waren als einzelne Objekte mit Ort, Ziel und Zustand; höchstens 8 je Flagge
+- [x] Ein Träger je Abschnitt, Rückweg mit Ware, Lasttier bei Dauerlast
+- [x] Staus lösen sich immer auf, auch in vollen Ringstraßen
+- [x] Straßenabriss: neue Route oder Verlust; Transportreihenfolge einstellbar
+- [x] Bauregeln: Straßen belegen Knoten, Flaggen teilen Abschnitte
+- [x] Testaufbau mit Quelle und Abnehmer als Entwicklerwerkzeug (F4), bis M3 das Hauptquartier bringt
+- [x] Tests: Warenerhalt, Staus, Wegänderungen, Speichern unterwegs, Umwandlung alter Spielstände
+
+## M3: geplant
+
+- [ ] Hauptquartier mit Lager; ersetzt festes Startgebiet, Testquelle und Testabnehmer
+- [ ] Siedler kommen aus dem Hauptquartier und laufen über Straßen; Träger erscheinen nicht mehr an der Flagge
+- [ ] Baustellen bestellen Bretter und Steine, Planierer und Bauarbeiter, sichtbare Bauphasen
+- [ ] Holzfäller, Förster, Sägewerk, Steinmetz
+- [ ] Waren ohne Abnehmer gehen ins Lager statt verloren
 
 ## Vorgemerkt
 
-- M3: Hauptquartier ersetzt das feste Startgebiet; Planieren über `WorldMap.set_height()`.
+- M3: Planieren über `WorldMap.set_height()`; Gehzeiten der Straßen rechnen sich dabei bereits nach.
 - M4: Vorkommen je Bergknoten in Kartenerzeugung und Spielstand.
 - M5: Gegnerische Gebäude im erkundeten Gebiet mit letztem bekannten Stand zeigen.
 - M7: Karte mit Fluss für das Wüstenvolk.

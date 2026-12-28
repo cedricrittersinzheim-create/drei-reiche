@@ -3,7 +3,7 @@ extends Node3D
 ## Verbindet Simulation und Darstellung: verteilt Änderungen an die Ansichten
 ## und übersetzt Mauseingaben in Befehle. Ändert die Simulation nie direkt.
 
-enum Tool { NONE, FLAG, BUILDING, DEMOLISH }
+enum Tool { NONE, FLAG, BUILDING, DEMOLISH, ROAD, DEV_SOURCE, DEV_SINK }
 
 signal build_mode_changed(active: bool)
 signal tool_changed
@@ -26,11 +26,19 @@ var hovered_node: int = HexGrid.NONE
 ## Knoten, auf den ein Klick wirkt; kann durch Einrasten vom Mauszeiger abweichen.
 var target_node: int = HexGrid.NONE
 var target_reason: int = BuildRules.Reason.OK
+## Straßenwerkzeug: gewählter Anfang und Verlauf bis zum Zielknoten.
+var road_start: int = HexGrid.NONE
+var road_path: PackedInt32Array = PackedInt32Array()
+## Ware der nächsten Testquelle.
+var source_ware: StringName = &""
+var runner: SimRunner
 
 var _terrain: TerrainView
 var _objects: ObjectView
 var _overlay: BuildOverlay
 var _preview: BuildPreview
+var _traffic: TrafficView
+var _road_version: Vector2i = Vector2i.ZERO
 var _mouse_position: Vector2
 var _press_position: Vector2
 var _dragging: bool = false
@@ -51,6 +59,9 @@ func setup(game: GameSim, visuals: VisualConfig, library: AssetLibrary) -> void:
 	_objects = ObjectView.new()
 	add_child(_objects)
 	_objects.setup(sim, PLAYER, space, textures, library, visuals)
+	_traffic = TrafficView.new()
+	add_child(_traffic)
+	_traffic.setup(sim, PLAYER, space, textures, library, visuals, _objects.material)
 	_overlay = BuildOverlay.new()
 	add_child(_overlay)
 	_overlay.setup(sim, PLAYER, space)
@@ -111,6 +122,7 @@ func select_tool(new_tool: int, building: StringName = &"") -> void:
 	if new_tool != Tool.NONE:
 		set_build_mode(true)
 	tool = new_tool
+	road_start = HexGrid.NONE
 	selected_building = building
 	var wanted: int = BuildRules.BuildClass.NONE
 	if tool == Tool.BUILDING:
@@ -139,6 +151,7 @@ func _process(delta: float) -> void:
 	_terrain.set_grid_strength(_grid_strength)
 	_overlay.apply_changes()
 	_objects.apply_changes()
+	_traffic.refresh(runner.fraction() if runner != null else 0.0)
 	_update_hover()
 
 
@@ -153,6 +166,11 @@ func _apply_sim_changes() -> void:
 	if not map.changed_objects.is_empty():
 		_objects.objects_changed(map.changed_objects.keys())
 		map.changed_objects.clear()
+	var network: RoadNetwork = sim.transport.network
+	var version: Vector2i = Vector2i(network.next_segment_id, network.segments.size())
+	if version != _road_version:
+		_road_version = version
+		textures.refresh_roads(network)
 	if not map.changed_owner.is_empty():
 		_objects.owner_changed(map.changed_owner.keys())
 		_overlay.mark_dirty()
@@ -196,21 +214,63 @@ func _update_target() -> void:
 		_preview.show_marker(target_node, removable)
 		return
 	target_reason = _check(target_node)
-	if target_reason != BuildRules.Reason.OK:
+	if target_reason != BuildRules.Reason.OK and not _snap_to_flag():
 		for near: int in sim.map.grid.nodes_in_radius(hovered_node, SNAP_RADIUS):
 			if _check(near) == BuildRules.Reason.OK:
 				target_node = near
 				target_reason = BuildRules.Reason.OK
 				break
 	var allowed: bool = target_reason == BuildRules.Reason.OK
-	if tool == Tool.FLAG:
+	if tool == Tool.ROAD:
+		_find_road()
+	elif tool in [Tool.FLAG, Tool.DEV_SOURCE, Tool.DEV_SINK]:
 		_preview.show_flag(target_node, allowed)
 	else:
 		var size: int = sim.data.buildings[selected_building].size
 		_preview.show_building(target_node, size, sim.rules.footprint(target_node, size), allowed)
 
 
+## Straßen und Testwerkzeuge rasten zuerst auf eine benachbarte Flagge ein.
+func _snap_to_flag() -> bool:
+	if tool not in [Tool.ROAD, Tool.DEV_SOURCE, Tool.DEV_SINK]:
+		return false
+	for near: int in sim.map.grid.nodes_in_radius(hovered_node, SNAP_RADIUS):
+		if sim.map.object_kind[near] == WorldMap.Obj.FLAG and sim.map.owner[near] == PLAYER:
+			target_node = near
+			target_reason = BuildRules.Reason.OK
+			return true
+	return false
+
+
+func _find_road() -> void:
+	road_path = PackedInt32Array()
+	if road_start != HexGrid.NONE and target_node != road_start and target_reason == BuildRules.Reason.OK:
+		road_path = sim.transport.rules.find_path(road_start, target_node, PLAYER)
+		target_reason = BuildRules.Reason.NO_ROUTE if road_path.is_empty() \
+			else sim.transport.rules.check_path(road_path, PLAYER)
+	_preview.show_road(road_path, target_node, target_reason == BuildRules.Reason.OK)
+
+
+func _use_road(with_flags: bool) -> void:
+	if target_reason != BuildRules.Reason.OK:
+		return
+	if road_start == HexGrid.NONE:
+		road_start = target_node
+	elif target_node == road_start:
+		road_start = HexGrid.NONE
+	else:
+		sim.queue(SimCommand.road(PLAYER, road_path, with_flags))
+		# Die nächste Straße schließt gleich hier an.
+		road_start = target_node
+	_update_target()
+
+
 func _check(node: int) -> int:
+	if tool == Tool.ROAD:
+		return sim.transport.rules.check_end(node, PLAYER)
+	if tool in [Tool.DEV_SOURCE, Tool.DEV_SINK]:
+		var is_flag: bool = sim.map.object_kind[node] == WorldMap.Obj.FLAG and sim.map.owner[node] == PLAYER
+		return BuildRules.Reason.OK if is_flag else BuildRules.Reason.NO_FLAG_SPOT
 	if tool == Tool.FLAG:
 		return sim.rules.check_flag(node, PLAYER)
 	return sim.rules.check_building(node, PLAYER, sim.data.buildings[selected_building].size)
@@ -248,14 +308,23 @@ func _mouse_button(event: InputEventMouseButton) -> void:
 				_press_position = event.position
 				_dragging = false
 			elif not _dragging:
-				select_tool(Tool.NONE)
+				_step_back()
 		MOUSE_BUTTON_LEFT:
 			if event.pressed:
 				_update_hover()
-				_use_tool()
+				_use_tool(event.shift_pressed)
 
 
-func _use_tool() -> void:
+## Bricht erst die angefangene Straße ab, dann das Werkzeug.
+func _step_back() -> void:
+	if road_start != HexGrid.NONE:
+		road_start = HexGrid.NONE
+		_update_target()
+	else:
+		select_tool(Tool.NONE)
+
+
+func _use_tool(shift: bool) -> void:
 	if target_node == HexGrid.NONE:
 		return
 	match tool:
@@ -265,6 +334,12 @@ func _use_tool() -> void:
 			give_order(SimCommand.Kind.PLACE_BUILDING, target_node, selected_building)
 		Tool.DEMOLISH:
 			give_order(SimCommand.Kind.DEMOLISH, target_node)
+		Tool.ROAD:
+			_use_road(shift)
+		Tool.DEV_SOURCE:
+			give_order(SimCommand.Kind.DEV_SET_SOURCE, target_node, source_ware)
+		Tool.DEV_SINK:
+			give_order(SimCommand.Kind.DEV_SET_SINK, target_node)
 
 
 func _key(event: InputEvent) -> void:
@@ -272,13 +347,15 @@ func _key(event: InputEvent) -> void:
 		set_build_mode(not build_mode)
 	elif event.is_action("werkzeug_flagge"):
 		select_tool(Tool.FLAG)
+	elif event.is_action("werkzeug_strasse"):
+		select_tool(Tool.ROAD)
 	elif event.is_action("werkzeug_abriss"):
 		select_tool(Tool.DEMOLISH)
 	elif event.is_action("kamera_start"):
 		camera_rig.look_at_point(start_position())
 	elif event.is_action("abbrechen") and (tool != Tool.NONE or build_mode):
 		if tool != Tool.NONE:
-			select_tool(Tool.NONE)
+			_step_back()
 		else:
 			set_build_mode(false)
 	else:

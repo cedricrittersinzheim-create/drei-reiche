@@ -25,6 +25,37 @@ func node_position(node: int) -> Vector3:
 	return Vector3((node % grid.width + 0.5 * (y & 1)) * EDGE, map.heights[node] * HEIGHT_STEP, y * ROW)
 
 
+## Steigung an einem Knoten in eine der Richtungen O, SO oder SW.
+func slope(node: int, dir: int) -> float:
+	var ahead: int = grid.neighbor(node, dir)
+	var behind: int = grid.neighbor(node, dir + 3)
+	var a: int = map.heights[ahead if ahead != HexGrid.NONE else node]
+	var b: int = map.heights[behind if behind != HexGrid.NONE else node]
+	return (a - b) * 0.5 * HEIGHT_STEP
+
+
+## Mitte einer Kante, wie das Gelände sie zeichnet: auf einer weichen Kurve.
+func edge_middle(node: int, dir: int) -> Vector3:
+	if dir >= 3:
+		return edge_middle(grid.neighbor(node, dir), dir - 3)
+	var near: int = grid.neighbor(node, dir)
+	var middle: Vector3 = (node_position(node) + node_position(near)) * 0.5
+	middle.y += (slope(node, dir) - slope(near, dir)) / 8.0
+	return middle
+
+
+## Punkt auf der Kante zwischen zwei Nachbarn, t von 0 bis 1.
+func edge_point(from: int, to: int, t: float) -> Vector3:
+	var middle: Vector3 = (node_position(from) + node_position(to)) * 0.5
+	for dir: int in HexGrid.DIR_COUNT:
+		if grid.neighbor(from, dir) == to:
+			middle = edge_middle(from, dir)
+			break
+	if t < 0.5:
+		return node_position(from).lerp(middle, t * 2.0)
+	return middle.lerp(node_position(to), t * 2.0 - 1.0)
+
+
 func size() -> Vector2:
 	return Vector2((grid.width - 0.5) * EDGE, (grid.height - 1) * ROW)
 

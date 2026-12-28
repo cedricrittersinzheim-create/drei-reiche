@@ -8,6 +8,8 @@ const FADE_PER_SECOND: float = 260.0
 
 var fog_texture: ImageTexture
 var height_texture: ImageTexture
+## Je Knoten: 1, 2, 4 = Straße nach O, SO, SW; 8 = Knoten liegt an einer Straße.
+var road_texture: ImageTexture
 
 var _map: WorldMap
 var _vision: Vision
@@ -33,6 +35,9 @@ func _init(map: WorldMap, vision: Vision) -> void:
 		_current[node] = _bytes[node]
 	fog_texture = ImageTexture.create_from_image(_image(_bytes))
 	height_texture = ImageTexture.create_from_image(_image(map.heights))
+	var no_roads: PackedByteArray = PackedByteArray()
+	no_roads.resize(count)
+	road_texture = ImageTexture.create_from_image(_image(no_roads))
 	if _noise_soft == null:
 		_noise_soft = _make_noise(0.012, 5, 11)
 		_noise_fine = _make_noise(0.035, 4, 29)
@@ -46,6 +51,20 @@ func bind(material: ShaderMaterial) -> void:
 
 func refresh_heights() -> void:
 	height_texture.update(_image(_map.heights))
+
+
+func refresh_roads(network: RoadNetwork) -> void:
+	var bits: PackedByteArray = PackedByteArray()
+	bits.resize(_map.grid.count)
+	for segment: RoadSegment in network.segments.values():
+		for i: int in segment.path.size():
+			var node: int = segment.path[i]
+			bits[node] |= 8
+			for dir: int in 3:
+				var near: int = _map.grid.neighbor(node, dir)
+				if (i > 0 and near == segment.path[i - 1]) or (i < segment.path.size() - 1 and near == segment.path[i + 1]):
+					bits[node] |= 1 << dir
+	road_texture.update(_image(bits))
 
 
 func fog_changed(nodes: Array[int]) -> void:

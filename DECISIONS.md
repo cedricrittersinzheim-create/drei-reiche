@@ -20,6 +20,15 @@
 | 16 | Eigener kleiner Testläufer statt Addon | Keine Fremdabhängigkeit; Engine-Fehler lassen Tests scheitern. |
 | 17 | Browser-Version ohne Threads über GitHub Pages | GitHub Pages erlaubt die für Threads nötigen Kopfzeilen nicht. |
 | 18 | 60 FPS auf normalen Rechnern: Unter 55 FPS sinkt die Bildqualität in bis zu 4 Schritten | Kein bestimmtes Zielgerät genannt. Spielregeln und Tempo bleiben unberührt. |
+| 19 | Träger erscheinen bis M3 an der Flagge ihres neuen Abschnitts | Ohne Hauptquartier gibt es keinen Ort, von dem sie kommen könnten. |
+| 20 | Eine Ware wird erst geholt, wenn am anderen Ende ein Platz für sie freigehalten ist | Kein Träger blockiert mit Ware in der Hand; Flaggen laufen nie über. |
+| 21 | Warten volle Flaggen im Kreis aufeinander, holen alle Träger des Kreises gleichzeitig | Sonst stünden Ringstraßen für immer. |
+| 22 | Bergauf kostet Zeit, bergab geht es so schnell wie eben | Einfach zu verstehen, Umwege um Hügel lohnen sich. |
+| 23 | Straßen queren weder Bäume noch Felsen, höchstens 4 Höhenstufen je Kante, höchstens 40 Kanten | Grenzwerte in `data/rules.json`. |
+| 24 | Beim Abriss geht nur die gerade getragene Ware verloren; Waren ohne erreichbaren Abnehmer nach 2 Minuten | Zeit genug, eine Straße zu reparieren. |
+| 25 | Lasttier nach einer Minute mit mindestens 85 % Auslastung und wartenden Waren; es bleibt dauerhaft | Belohnt genutzte Straßen und vermeidet Hin und Her. |
+| 26 | Bei gleich schnellen Routen gewinnt der ältere Abschnitt | Gleiche Routen vor und nach dem Laden. |
+| 27 | Große Gebäude dürfen an Straßen grenzen, solange ihre eigene Fläche frei ist | Sonst würde jede Straße Bauplätze ringsum zerstören. |
 
 ## Offen
 

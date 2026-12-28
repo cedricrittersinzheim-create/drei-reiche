@@ -54,13 +54,14 @@ func _point_at(node: int) -> void:
 	await _frames(2)
 
 
-func _click(node: int, button: MouseButton) -> void:
+func _click(node: int, button: MouseButton, shift: bool = false) -> void:
 	await _point_at(node)
 	for pressed: bool in [true, false]:
 		var event: InputEventMouseButton = InputEventMouseButton.new()
 		event.position = _screen_of(node)
 		event.global_position = event.position
 		event.button_index = button
+		event.shift_pressed = shift
 		event.pressed = pressed
 		_tree.root.push_input(event)
 	await _ticks(2)
@@ -113,6 +114,82 @@ func test_build_and_demolish_with_mouse_and_keys() -> void:
 	await _key(KEY_ESCAPE)
 	await _key(KEY_ESCAPE)
 	check(not view.build_mode, "Escape verlässt Werkzeug und Baumodus")
+	await _close()
+
+
+func test_build_road_and_run_goods_with_mouse_and_keys() -> void:
+	await _open()
+	var view: GameView = _main.view
+	var sim: GameSim = view.sim
+	var network: RoadNetwork = sim.transport.network
+	var start: int = sim.map.starts[0]
+	await _key(KEY_R)
+	check(view.build_mode and view.tool == GameView.Tool.ROAD, "R wählt das Straßenwerkzeug")
+	await _click(start, MOUSE_BUTTON_LEFT)
+	check_eq(view.road_start, start, "Erster Klick setzt den Anfang")
+	await _click(start, MOUSE_BUTTON_RIGHT)
+	check_eq(view.road_start, HexGrid.NONE, "Rechtsklick nimmt den Anfang zurück")
+	check_eq(view.tool, GameView.Tool.ROAD, "Das Werkzeug bleibt gewählt")
+	await _click(start, MOUSE_BUTTON_LEFT)
+	await _point_at(start + 4)
+	check_eq(view.road_path.size(), 5, "Vorschau zeigt den Weg")
+	await _click(start + 4, MOUSE_BUTTON_LEFT)
+	check_eq(network.segments.size(), 1, "Zweiter Klick baut die Straße")
+	check_eq(view.road_start, start + 4, "Die nächste Straße schließt an")
+	await _click(start - 1, MOUSE_BUTTON_LEFT)
+	check(network.flags.has(start) and not network.flags.has(start - 1), "Knapp daneben rastet auf die Flagge ein")
+	await _key(KEY_ESCAPE)
+	var before: int = network.segments.size()
+	await _click(start, MOUSE_BUTTON_LEFT)
+	await _click(start - 4, MOUSE_BUTTON_LEFT, true)
+	check_eq(network.segments.size(), before + 2, "Umschalt setzt Flaggen entlang der Straße")
+	view.select_tool(GameView.Tool.DEV_SINK)
+	await _click(start - 4, MOUSE_BUTTON_LEFT)
+	view.select_tool(GameView.Tool.DEV_SOURCE)
+	await _click(start + 4, MOUSE_BUTTON_LEFT)
+	await _key(KEY_T)
+	for i: int in 900:
+		sim.step()
+	await _frames(2)
+	check(sim.transport.delivered[0][0] > 0, "Waren kommen an")
+	var visible_wares: int = view._traffic.drawn("ware_staemme")
+	check_eq(visible_wares, sim.transport.wares.size(), "Jede Ware ist zu sehen")
+	check_eq(view._traffic.drawn("carrier"), network.segments.size(), "Je Abschnitt ein Träger")
+	await _key(KEY_X)
+	await _click(start + 2, MOUSE_BUTTON_LEFT)
+	check(not network.flags[start + 4].segments.size() > 1, "Straße mit der Maus abgerissen")
+	await _close()
+
+
+func test_transport_panel_changes_the_order() -> void:
+	await _open()
+	var panel: TransportPanel = _main.find_children("*", "TransportPanel", true, false)[0]
+	check(not panel.visible, "Anfangs geschlossen")
+	await _key(KEY_T)
+	check(panel.visible, "T öffnet die Warenliste")
+	var before: PackedInt32Array = _main.view.sim.transport.transport_order(0)
+	for button: Button in panel.find_children("*", "Button", true, false):
+		if button.text == "Später" and not button.disabled:
+			button.pressed.emit()
+			break
+	await _ticks(2)
+	var after: PackedInt32Array = _main.view.sim.transport.transport_order(0)
+	check_eq([after[0], after[1]], [before[1], before[0]], "Die ersten beiden Waren tauschen den Rang")
+	await _close()
+
+
+## Mehr Waren als eine Zuwachsstufe der Darstellung.
+func test_traffic_view_grows_with_the_traffic() -> void:
+	await _open()
+	_main.runner.speed = 0
+	var view: TrafficView = _main.view._traffic
+	view._layers.clear()
+	for i: int in TrafficView.GROWTH + 5:
+		view._draw("carrier", Transform3D(Basis.IDENTITY, Vector3(i, 0.0, 0.0)), Color.RED)
+	TrafficView._write(view._layers["carrier"])
+	var multi: MultiMesh = view._layers["carrier"].multi
+	check_eq(view.drawn("carrier"), TrafficView.GROWTH + 5, "Anzahl")
+	check_eq(multi.instance_count, TrafficView.GROWTH * 2, "Eine Stufe gewachsen")
 	await _close()
 
 

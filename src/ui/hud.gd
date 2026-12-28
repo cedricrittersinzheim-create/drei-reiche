@@ -42,6 +42,8 @@ var _tooltip_title: Label
 var _tooltip_text: Label
 var _performance: Label
 var _developer: PanelContainer
+var _transport: TransportPanel
+var _transport_toggle: Button
 var _active_tab: int = BuildRules.BuildClass.SMALL
 
 
@@ -59,6 +61,7 @@ func setup(view: GameView, runner: SimRunner, visuals: VisualConfig) -> void:
 	_create_tooltip()
 	_create_performance()
 	_create_developer_panel()
+	_create_transport_panel()
 	_view.build_mode_changed.connect(_on_build_mode_changed)
 	_view.tool_changed.connect(_on_tool_changed)
 	_show_tab(_active_tab)
@@ -78,6 +81,10 @@ func _create_top_bar() -> void:
 	_build_toggle.toggle_mode = true
 	_build_toggle.tooltip_text = "Raster und Bauplätze zeigen (Leertaste)"
 	row.add_child(_build_toggle)
+	_transport_toggle = UiTheme.button("Waren", _toggle_transport)
+	_transport_toggle.toggle_mode = true
+	_transport_toggle.tooltip_text = "Transportreihenfolge (T)"
+	row.add_child(_transport_toggle)
 	row.add_child(VSeparator.new())
 	for entry: Array in [[0, "Pause", "Pause (P)"], [1, "1×", "Normales Tempo (1)"], [2, "2×", "Doppeltes Tempo (2)"], [4, "4×", "Vierfaches Tempo (3)"]]:
 		var value: int = entry[0]
@@ -113,7 +120,8 @@ func _create_build_panel() -> void:
 	column.add_child(UiTheme.label("Bauen", 22, UiTheme.OCHRE))
 	var tools: HBoxContainer = HBoxContainer.new()
 	column.add_child(tools)
-	for entry: Array in [[GameView.Tool.FLAG, "Flagge", "Flagge setzen (F)"], [GameView.Tool.DEMOLISH, "Abriss", "Flagge oder Baustelle entfernen (X)"]]:
+	for entry: Array in [[GameView.Tool.ROAD, "Straße", "Straße bauen (R)"], [GameView.Tool.FLAG, "Flagge", "Flagge setzen (F)"],
+			[GameView.Tool.DEMOLISH, "Abriss", "Straße, Flagge oder Baustelle entfernen (X)"]]:
 		var kind: int = entry[0]
 		var button: Button = UiTheme.button(str(entry[1]), func() -> void:
 			_view.select_tool(GameView.Tool.NONE if _view.tool == kind else kind))
@@ -215,9 +223,13 @@ func _on_tool_changed() -> void:
 			_description.text = _view.sim.data.buildings[_view.selected_building].description \
 				+ "\nLinksklick steckt den Bauplatz ab, Rechtsklick bricht ab. Errichtet wird ab Meilenstein 3."
 		GameView.Tool.FLAG:
-			_description.text = "Flaggen brauchen mindestens zwei Kanten Abstand."
+			_description.text = "Flaggen brauchen mindestens zwei Kanten Abstand. Auf einer Straße teilen sie den Abschnitt: Mehr Träger, mehr Durchsatz."
+		GameView.Tool.ROAD:
+			_description.text = "Klicke Anfang und Ende an; der Weg wird gesucht. Mit Umschalt entstehen Flaggen entlang der Straße. Rechtsklick bricht ab."
+		GameView.Tool.DEV_SOURCE, GameView.Tool.DEV_SINK:
+			_description.text = "Testaufbau bis Meilenstein 3: Klicke eine eigene Flagge an."
 		GameView.Tool.DEMOLISH:
-			_description.text = "Entfernt Flaggen und Baustellen. Mit der Flagge fällt auch das angeschlossene Gebäude."
+			_description.text = "Entfernt Straßen, Flaggen und Baustellen. Mit der Flagge fallen ihre Straßen und das angeschlossene Gebäude. Getragene Waren gehen verloren."
 		_:
 			_description.text = "Wähle ein Gebäude. Die Symbole auf der Karte zeigen, was wo passt."
 
@@ -298,10 +310,38 @@ func _create_developer_panel() -> void:
 		_view.give_order(SimCommand.Kind.DEV_ADD_SCOUT, _view.space.nearest_node(target.x, target.z))))
 	column.add_child(UiTheme.button("Testspäher entfernen", func() -> void:
 		_view.give_order(SimCommand.Kind.DEV_REMOVE_SCOUTS, 0)))
+	column.add_child(UiTheme.label("Testaufbau für Waren", 14, UiTheme.PAPER_DIM))
+	var row: HBoxContainer = HBoxContainer.new()
+	column.add_child(row)
+	var choice: OptionButton = OptionButton.new()
+	choice.focus_mode = Control.FOCUS_NONE
+	for def: GameData.WareDef in _view.sim.data.wares:
+		choice.add_item(def.name)
+	var choose: Callable = func(index: int) -> void: _view.source_ware = _view.sim.data.wares[index].id
+	choice.item_selected.connect(choose)
+	choose.call(0)
+	row.add_child(choice)
+	row.add_child(UiTheme.button("Quelle setzen", func() -> void: _view.select_tool(GameView.Tool.DEV_SOURCE)))
+	row.add_child(UiTheme.button("Abnehmer setzen", func() -> void: _view.select_tool(GameView.Tool.DEV_SINK)))
 	_developer.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 12)
 	_developer.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_developer.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_developer.visible = false
+
+
+func _create_transport_panel() -> void:
+	_transport = TransportPanel.new()
+	_root.add_child(_transport)
+	_transport.setup(_view)
+	_transport.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
+	_transport.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_transport.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_transport.visible = false
+
+
+func _toggle_transport() -> void:
+	_transport.visible = not _transport.visible
+	_transport_toggle.set_pressed_no_signal(_transport.visible)
 
 
 func set_speed(value: int) -> void:
@@ -334,6 +374,18 @@ func _update_tooltip() -> void:
 	var terrain_name: String = sim.data.terrains[sim.map.terrain[node * 2]].name
 	var good: bool = _view.target_reason == BuildRules.Reason.OK
 	match _view.tool:
+		GameView.Tool.ROAD:
+			_tooltip_title.text = "Straße"
+			if not good:
+				_tooltip_text.text = BuildRules.REASON_TEXT[_view.target_reason]
+			elif _view.road_start == HexGrid.NONE:
+				_tooltip_text.text = "Anfang wählen"
+			elif _view.road_path.is_empty():
+				_tooltip_text.text = "Ende wählen"
+			else:
+				_tooltip_text.text = "%d Kanten, Gehzeit %.0f s" % [_view.road_path.size() - 1,
+					float(sim.transport.rules.path_ticks(_view.road_path)) / sim.data.ticks_per_second]
+			_tooltip_text.add_theme_color_override("font_color", UiTheme.GREEN if good else UiTheme.RED)
 		GameView.Tool.BUILDING, GameView.Tool.FLAG:
 			_tooltip_title.text = "Flagge" if _view.tool == GameView.Tool.FLAG else sim.data.buildings[_view.selected_building].name
 			_tooltip_text.text = BuildRules.REASON_TEXT[_view.target_reason]
@@ -355,12 +407,26 @@ func _describe_node(node: int) -> String:
 		WorldMap.Obj.ROCK:
 			return "Felsen (Vorrat %d)" % sim.map.rock_amount(node)
 		WorldMap.Obj.FLAG:
-			return "Flagge"
+			return _describe_flag(sim.transport.network.flags[node])
+		WorldMap.Obj.ROAD:
+			var segment: RoadSegment = sim.transport.network.segments[sim.map.object_ref[node]]
+			return "Straße mit Träger" + (" und Lasttier" if segment.carriers.size() > 1 else "")
 		WorldMap.Obj.BUILDING, WorldMap.Obj.BUILDING_PART:
 			return "Bauplatz: %s" % sim.data.buildings[sim.buildings[sim.map.object_ref[node]].type].name
 	if sim.map.owner[node] != GameView.PLAYER:
 		return "Außerhalb deines Gebiets"
 	return CLASS_TEXT[sim.rules.classes[node]]
+
+
+func _describe_flag(flag: RoadFlag) -> String:
+	var data: GameData = _view.sim.data
+	var text: String = "Flagge (%d von %d Waren)" % [flag.wares.size(), data.flag_capacity]
+	match flag.depot:
+		RoadFlag.Depot.SOURCE:
+			text += ", Testquelle für %s" % data.wares[flag.depot_ware].name
+		RoadFlag.Depot.SINK:
+			text += ", Testabnehmer"
+	return text
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -378,6 +444,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		save_requested.emit()
 	elif event.is_action("laden"):
 		load_requested.emit()
+	elif event.is_action("warenliste"):
+		_toggle_transport()
 	elif event.is_action("leistung"):
 		_performance.visible = not _performance.visible
 	elif event.is_action("entwickler"):

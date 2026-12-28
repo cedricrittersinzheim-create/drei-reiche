@@ -12,6 +12,8 @@ const KEYS: Dictionary[StringName, Array] = {
 	&"kamera_start": [KEY_H],
 	&"baumodus": [KEY_SPACE, KEY_B],
 	&"werkzeug_flagge": [KEY_F],
+	&"werkzeug_strasse": [KEY_R],
+	&"warenliste": [KEY_T],
 	&"werkzeug_abriss": [KEY_X],
 	&"abbrechen": [KEY_ESCAPE],
 	&"pause": [KEY_P],

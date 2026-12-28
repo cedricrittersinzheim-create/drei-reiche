@@ -5,7 +5,7 @@ Es wurden keine Inhalte aus kommerziellen Spielen verwendet, nachgezeichnet oder
 | Asset | Quelle | Lizenz |
 |---|---|---|
 | `assets/icons/app_icon.svg`, `assets/icons/build_icons.svg` | Eigenständig für dieses Projekt als SVG geschrieben | Projekteigen |
-| Alle 3D-Modelle (Bäume, Felsen, Flagge, Grenzstein, Baustelle, Vorschauhäuser, Pflanzen) | Zur Laufzeit erzeugt in `src/view/asset_library.gd` | Projekteigen |
+| Alle 3D-Modelle (Bäume, Felsen, Flagge, Grenzstein, Baustelle, Vorschauhäuser, Pflanzen, Träger, Lasttier, Waren) | Zur Laufzeit erzeugt in `src/view/asset_library.gd` | Projekteigen |
 | Gelände-, Wasser- und Objektshader | `shaders/` | Projekteigen |
 | Rauschtexturen | Zur Laufzeit mit `FastNoiseLite` aus Godot erzeugt | Projekteigen, Engine: MIT |
 | Schrift der Oberfläche | Standardschrift von Godot (Open Sans) | SIL Open Font License 1.1 |
@@ -21,4 +21,5 @@ Maßstab: Knotenabstand 2 Einheiten, Ursprung am Boden, Tür in Richtung +Z.
 Vertexfarbe = Grundfarbe, Alpha = Bewegung im Wind, UV.x = 1 = Fläche in Spielerfarbe.
 
 Kennungen: `tree_0` bis `tree_3` (je auch mit `_far`), `rock_0` bis `rock_2`, `grass`, `flowers`, `reed`,
-`flag`, `border`, `site_2` bis `site_6` und `ghost_2` bis `ghost_6` (2 klein, 3 mittel, 4 groß, 5 Bergwerk, 6 Hafen).
+`flag`, `border`, `carrier`, `donkey`, `source`, `sink`, `ware_` + Kennung aus `data/wares.json`,
+`site_2` bis `site_6` und `ghost_2` bis `ghost_6` (2 klein, 3 mittel, 4 groß, 5 Bergwerk, 6 Hafen).

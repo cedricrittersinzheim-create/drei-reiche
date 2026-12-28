@@ -1,7 +1,7 @@
 extends SceneTree
 ## Startet das echte Spiel, bedient es über Eingabeereignisse und legt Bilder ab.
 ## Aufruf: godot --path . -s tools/shots.gd -- Zielordner [Szene ...]
-## Szenen: menue uebersicht baumodus vorschau nebel nah
+## Szenen: menue uebersicht baumodus vorschau strasse waren nebel nah
 
 var _main: Main
 var _folder: String
@@ -16,7 +16,7 @@ func _run() -> void:
 	_folder = arguments[0]
 	var scenes: PackedStringArray = arguments.slice(1)
 	if scenes.is_empty():
-		scenes = ["menue", "uebersicht", "baumodus", "vorschau", "nebel", "nah"]
+		scenes = ["menue", "uebersicht", "baumodus", "vorschau", "strasse", "waren", "nebel", "nah"]
 	_main = (load("res://src/app/main.tscn") as PackedScene).instantiate()
 	root.add_child(_main)
 	await _frames(3)
@@ -58,6 +58,17 @@ func _scene(scene: String) -> void:
 			rig.snap()
 			var spot: int = _find(BuildRules.BuildClass.LARGE, 0)
 			_move_mouse(rig.camera.unproject_position(_main.view.space.node_position(spot)))
+		"strasse":
+			_press(KEY_R)
+			rig.distance = 24.0
+			rig.snap()
+			var start: int = _main.view.sim.map.starts[0]
+			_main.view.road_start = start
+			_move_mouse(rig.camera.unproject_position(_main.view.space.node_position(start + 6)))
+		"waren":
+			await _trade_network()
+			rig.distance = 15.0
+			_press(KEY_T)
 		"nebel":
 			var start: int = _main.view.sim.map.starts[0]
 			_main.view.give_order(SimCommand.Kind.DEV_ADD_SCOUT, start + 14)
@@ -72,6 +83,29 @@ func _scene(scene: String) -> void:
 	await _frames(5)
 	for i: int in 30:
 		_main.view.textures.animate(0.1)
+
+
+## Kleines Netz mit drei Quellen und einem Abnehmer, zwei Spielminuten alt.
+func _trade_network() -> void:
+	var sim: GameSim = _main.view.sim
+	var center: int = sim.map.starts[0]
+	var ends: Array[int] = []
+	for radius: int in [6, 5]:
+		for node: int in sim.map.grid.ring(center, radius):
+			var apart: bool = ends.all(func(other: int) -> bool: return sim.map.grid.distance(node, other) >= 5)
+			var path: PackedInt32Array = sim.transport.rules.find_path(center, node, 0)
+			if ends.size() < 4 and apart and sim.transport.rules.check_path(path, 0) == BuildRules.Reason.OK:
+				ends.append(node)
+				sim.queue(SimCommand.road(0, path, true))
+				sim.step()
+	var wares: Array[StringName] = [&"staemme", &"steine", &"kohle", &"bretter"]
+	for i: int in ends.size():
+		if i == 0:
+			_main.view.give_order(SimCommand.Kind.DEV_SET_SINK, ends[i])
+		else:
+			_main.view.give_order(SimCommand.Kind.DEV_SET_SOURCE, ends[i], wares[i])
+	for i: int in 2400:
+		sim.step()
 
 
 func _build(id: StringName, skip: int) -> void:

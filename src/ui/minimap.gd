@@ -43,6 +43,8 @@ func _refresh() -> void:
 				color = color.darkened(0.28)
 			WorldMap.Obj.ROCK:
 				color = Color(0.72, 0.70, 0.66)
+			WorldMap.Obj.ROAD:
+				color = Color(0.72, 0.56, 0.36)
 			WorldMap.Obj.FLAG, WorldMap.Obj.BUILDING, WorldMap.Obj.BUILDING_PART:
 				color = _visuals.player_colors[map.owner[node]].lightened(0.35)
 		if map.terrain[node * 2] != WorldMap.Terrain.WATER:

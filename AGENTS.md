@@ -21,8 +21,9 @@ Ohne Grafikkarte: `xvfb-run -a -s "-screen 0 1600x900x24"` voranstellen (Softwar
 
 ## Aufbau
 
-- `data/` Regeln, Gebäude, Untergründe, Farben. Wird beim Start geprüft (`GameData`, `VisualConfig`).
+- `data/` Regeln, Gebäude, Waren, Untergründe, Farben. Wird beim Start geprüft (`GameData`, `VisualConfig`).
 - `src/sim/` Simulation. Nur `RefCounted`, kein Szenenbaum, keine Grafik.
+  - `RoadRules` Wegsuche und Bauprüfung, `RoadNetwork` Flaggen, Abschnitte und Routen, `Transport` Waren und Träger.
 - `src/view/` 3D-Darstellung. Liest die Simulation, ändert sie nie.
 - `src/ui/` Oberfläche. `src/app/` Einstieg, Tastenbelegung, Taktgeber.
 - `assets/models/` Ersatzmodelle, siehe `ASSETS.md`.
@@ -35,6 +36,7 @@ Ohne Grafikkarte: `xvfb-run -a -s "-screen 0 1600x900x24"` voranstellen (Softwar
 3. Siedler werden nie direkt gesteuert. Waren und Siedler sind einzelne Objekte, nichts wird teleportiert.
 4. Zahlenwerte des Spiels gehören nach `data/` und bekommen eine Prüfung beim Laden.
 5. Jeder neue Zustand muss in `GameSim.to_dict()`/`from_dict()`. Ändert sich das Format, `SaveGame.VERSION` erhöhen und alte Stände umwandeln.
+   Es gilt stets: erzeugte = gelieferte + verlorene + vorhandene Waren; `TransportCase.consistency_errors()` prüft das und mehr.
 6. Kartenänderungen nur über die Setter von `WorldMap`; sie melden der Darstellung und den Bauregeln, was neu zu berechnen ist.
 7. Alles typisiert; fehlende Typen sind als Fehler eingestellt.
 8. Keine TODOs, leeren Funktionen oder vorgetäuschten Funktionen. Tests nie löschen oder abschwächen, um sie grün zu bekommen.

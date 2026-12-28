@@ -69,6 +69,26 @@ func _placeholder(key: String) -> Mesh:
 			_flag(builder)
 		"border":
 			_border_stone(builder)
+		"carrier":
+			_carrier(builder)
+		"donkey":
+			_donkey(builder)
+		"source":
+			_source(builder)
+		"sink":
+			_sink(builder)
+		"ware_staemme":
+			_logs(builder)
+		"ware_bretter":
+			_planks(builder)
+		"ware_steine":
+			_stone_block(builder)
+		"ware_fisch":
+			_fish(builder)
+		"ware_kohle":
+			_heap(builder, Color(0.10, 0.10, 0.11, 0.0), Color(0.24, 0.24, 0.26, 0.0))
+		"ware_eisen":
+			_bars(builder, Color(0.55, 0.60, 0.68, 0.0))
 		"site_2":
 			_site(builder, 0.72)
 		"site_3":
@@ -180,6 +200,96 @@ func _flag(b: MeshBuilder) -> void:
 		b.quad(Vector3(x0, 0.95, z0), Vector3(x0, 1.31, z0), Vector3(x1, 1.29, z1), Vector3(x1, 0.97, z1), near)
 		b.quad(Vector3(x1, 0.97, z1), Vector3(x1, 1.29, z1), Vector3(x0, 1.31, z0), Vector3(x0, 0.95, z0), near)
 	b.team = false
+
+
+## Figur mit Blick in Richtung +Z, Kittel in Spielerfarbe.
+func _carrier(b: MeshBuilder) -> void:
+	var skin: Color = Color(0.86, 0.63, 0.46, 0.0)
+	var hose: Color = Color(0.33, 0.25, 0.19, 0.0)
+	for x: float in [-0.065, 0.065]:
+		b.box(Vector3(x, 0.11, 0.0), Vector3(0.09, 0.24, 0.11), hose)
+		b.box(Vector3(x, 0.02, 0.03), Vector3(0.10, 0.06, 0.17), WOOD)
+	b.team = true
+	b.cone(Vector3(0.0, 0.20, 0.0), 0.32, 0.17, 0.11, 8, Color(0.92, 0.92, 0.92, 0.0), Color(1, 1, 1, 0))
+	b.team = false
+	for x: float in [-0.17, 0.17]:
+		b.box(Vector3(x, 0.45, 0.05), Vector3(0.07, 0.08, 0.22), skin)
+	b.cone(Vector3(0.0, 0.27, 0.0), 0.05, 0.165, 0.16, 8, WOOD, WOOD)
+	b.blob(Vector3(0.0, 0.62, 0.0), Vector3(0.105, 0.115, 0.105), 1, 0.0, 1, skin, skin, false)
+	b.cone(Vector3(0.0, 0.67, 0.0), 0.05, 0.19, 0.17, 8, THATCH, THATCH)
+	b.cone(Vector3(0.0, 0.71, 0.0), 0.10, 0.11, 0.05, 8, THATCH, THATCH)
+
+
+func _donkey(b: MeshBuilder) -> void:
+	var fur: Color = Color(0.47, 0.41, 0.36, 0.0)
+	var light: Color = Color(0.70, 0.64, 0.57, 0.0)
+	for x: float in [-0.10, 0.10]:
+		for z: float in [-0.24, 0.22]:
+			b.box(Vector3(x, 0.15, z), Vector3(0.07, 0.32, 0.08), fur)
+	b.blob(Vector3(0.0, 0.42, -0.01), Vector3(0.19, 0.18, 0.38), 1, 0.0, 2, light, fur, false)
+	b.box(Vector3(0.0, 0.60, 0.37), Vector3(0.13, 0.32, 0.16), fur)
+	b.box(Vector3(0.0, 0.73, 0.50), Vector3(0.14, 0.15, 0.28), fur)
+	b.box(Vector3(0.0, 0.71, 0.64), Vector3(0.12, 0.11, 0.08), light)
+	for x: float in [-0.05, 0.05]:
+		b.box(Vector3(x, 0.90, 0.40), Vector3(0.045, 0.22, 0.05), fur)
+	b.box(Vector3(0.0, 0.38, -0.40), Vector3(0.04, 0.26, 0.04), WOOD)
+	b.team = true
+	b.box(Vector3(0.0, 0.58, -0.02), Vector3(0.36, 0.05, 0.34), Color(1, 1, 1, 0))
+	b.team = false
+
+
+## Testquelle: Kistenstapel mit Wimpel.
+func _source(b: MeshBuilder) -> void:
+	b.box(Vector3(0.0, 0.20, 0.0), Vector3(0.44, 0.40, 0.44), WOOD_LIGHT)
+	b.box(Vector3(0.40, 0.15, 0.10), Vector3(0.30, 0.30, 0.30), WOOD_LIGHT)
+	b.box(Vector3(0.04, 0.54, 0.0), Vector3(0.30, 0.28, 0.30), WOOD_LIGHT)
+	for y: float in [0.06, 0.34]:
+		b.box(Vector3(0.0, y, 0.0), Vector3(0.47, 0.05, 0.47), WOOD)
+
+
+## Testabnehmer: offener Trog.
+func _sink(b: MeshBuilder) -> void:
+	b.box(Vector3(0.0, 0.05, 0.0), Vector3(0.80, 0.10, 0.60), WOOD)
+	for x: float in [-0.38, 0.38]:
+		b.box(Vector3(x, 0.20, 0.0), Vector3(0.06, 0.34, 0.60), WOOD_LIGHT)
+	for z: float in [-0.28, 0.28]:
+		b.box(Vector3(0.0, 0.20, z), Vector3(0.80, 0.34, 0.06), WOOD_LIGHT)
+	b.box(Vector3(0.0, 0.38, 0.0), Vector3(0.86, 0.04, 0.10), STONE)
+
+
+## Waren: etwa 0,35 Einheiten breit, liegen auf dem Boden, Längsachse X.
+func _logs(b: MeshBuilder) -> void:
+	b.transform = Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3.ZERO)
+	for place: Vector2 in [Vector2(0.055, -0.06), Vector2(0.055, 0.06), Vector2(0.155, 0.0)]:
+		b.cone(Vector3(place.x, -0.22, place.y), 0.44, 0.058, 0.055, 7, WOOD, WOOD_LIGHT)
+	b.transform = Transform3D.IDENTITY
+
+
+func _planks(b: MeshBuilder) -> void:
+	for i: int in 4:
+		b.box(Vector3(0.0, 0.025 + 0.05 * (i / 2), -0.075 + 0.15 * (i % 2)), Vector3(0.46, 0.042, 0.135), Color(0.80, 0.61, 0.36, 0.0) * (1.0 - 0.07 * (i % 3)))
+
+
+func _stone_block(b: MeshBuilder) -> void:
+	b.box(Vector3(-0.09, 0.08, 0.0), Vector3(0.18, 0.16, 0.20), Color(0.72, 0.70, 0.66, 0.0))
+	b.box(Vector3(0.10, 0.07, 0.03), Vector3(0.17, 0.14, 0.18), Color(0.64, 0.62, 0.59, 0.0))
+
+
+func _fish(b: MeshBuilder) -> void:
+	for i: int in 2:
+		var z: float = -0.07 + 0.14 * i
+		b.blob(Vector3(0.0, 0.06, z), Vector3(0.17, 0.055, 0.055), 1, 0.0, 1, Color(0.78, 0.84, 0.88, 0.0), Color(0.36, 0.52, 0.62, 0.0), false)
+		b.box(Vector3(-0.19, 0.06, z), Vector3(0.07, 0.10, 0.02), Color(0.36, 0.52, 0.62, 0.0))
+
+
+func _heap(b: MeshBuilder, low: Color, high: Color) -> void:
+	b.blob(Vector3(-0.07, 0.06, 0.0), Vector3(0.13, 0.11, 0.12), 1, 0.4, 5, low, high, true)
+	b.blob(Vector3(0.09, 0.05, 0.04), Vector3(0.11, 0.09, 0.10), 1, 0.4, 8, low, high, true)
+
+
+func _bars(b: MeshBuilder, color: Color) -> void:
+	for place: Vector2 in [Vector2(0.035, -0.07), Vector2(0.035, 0.07), Vector2(0.10, 0.0)]:
+		b.box(Vector3(0.0, place.x, place.y), Vector3(0.36, 0.06, 0.10), color * (1.15 if place.y == 0.0 else 1.0))
 
 
 func _border_stone(b: MeshBuilder) -> void:

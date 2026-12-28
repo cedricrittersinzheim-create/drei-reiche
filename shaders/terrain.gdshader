@@ -11,6 +11,8 @@ uniform vec3 color_snow : source_color;
 uniform float sea_y;
 uniform float grid_strength : hint_range(0.0, 1.0) = 0.0;
 
+uniform sampler2D road_map : filter_nearest, repeat_disable;
+
 varying vec3 world_position;
 varying vec3 world_normal;
 varying vec4 weights_a; // Wiese, Wald, Berg, Sand
@@ -27,6 +29,53 @@ float grid_line(float coordinate) {
 	float width = fwidth(coordinate);
 	float away = abs(fract(coordinate - 0.5) - 0.5);
 	return 1.0 - smoothstep(width * 0.6, width * 1.7, away);
+}
+
+int road_bits(ivec2 axial) {
+	ivec2 size = textureSize(road_map, 0);
+	int row = clamp(axial.y, 0, size.y - 1);
+	int column = clamp(axial.x + (row >> 1), 0, size.x - 1);
+	return int(texelFetch(road_map, ivec2(column, row), 0).r * 255.0 + 0.5);
+}
+
+vec2 axial_place(ivec2 axial) {
+	return vec2((float(axial.x) + 0.5 * float(axial.y)) * EDGE, float(axial.y) * ROW);
+}
+
+float line_distance(vec2 p, vec2 a, vec2 b) {
+	vec2 along = b - a;
+	return distance(p, a + along * clamp(dot(p - a, along) / dot(along, along), 0.0, 1.0));
+}
+
+// Abstand zur nächsten Straße im Dreieck unter dem Punkt.
+float road_distance(vec2 p) {
+	float row = p.y / ROW;
+	vec2 axial = vec2(p.x / EDGE - 0.5 * row, row);
+	ivec2 a = ivec2(floor(axial));
+	vec2 part = fract(axial);
+	ivec2 b = a + ivec2(1, 0);
+	ivec2 c = a + ivec2(0, 1);
+	bool upper = part.x + part.y < 1.0;
+	ivec2 d = upper ? a : a + ivec2(1, 1);
+	int bits_b = road_bits(b);
+	int bits_c = road_bits(c);
+	int bits_d = road_bits(d);
+	if ((bits_b | bits_c | bits_d) == 0) {
+		return 9.0;
+	}
+	vec2 pb = axial_place(b);
+	vec2 pc = axial_place(c);
+	vec2 pd = axial_place(d);
+	float away = 9.0;
+	if ((bits_b & 8) != 0) { away = min(away, distance(p, pb)); }
+	if ((bits_c & 8) != 0) { away = min(away, distance(p, pc)); }
+	if ((bits_d & 8) != 0) { away = min(away, distance(p, pd)); }
+	if ((bits_b & 4) != 0) { away = min(away, line_distance(p, pb, pc)); }
+	bool to_b = upper ? (bits_d & 1) != 0 : (bits_b & 2) != 0;
+	bool to_c = upper ? (bits_d & 2) != 0 : (bits_c & 1) != 0;
+	if (to_b) { away = min(away, line_distance(p, pb, pd)); }
+	if (to_c) { away = min(away, line_distance(p, pc, pd)); }
+	return away;
 }
 
 void fragment() {
@@ -70,6 +119,11 @@ void fragment() {
 	float slope = 1.0 - normalize(world_normal).y;
 	float bare = smoothstep(0.10, 0.24, slope + (fine - 0.5) * 0.08) * (a.x + a.y);
 	color = mix(color, from_linear(vec3(0.30, 0.20, 0.11)) * mix(0.75, 1.25, strata), bare * 0.75);
+	// Ausgetretene Wege mit unregelmäßigem Rand.
+	float road = road_distance(p) + (fine - 0.5) * 0.22 + (medium - 0.5) * 0.12;
+	vec3 path_color = from_linear(vec3(0.43, 0.30, 0.17)) * mix(0.80, 1.18, stroke) * mix(1.12, 0.92, smoothstep(0.0, 0.3, road));
+	color = mix(color, color * 0.72, 1.0 - smoothstep(0.34, 0.56, road));
+	color = mix(color, path_color, 1.0 - smoothstep(0.27, 0.38, road));
 	// Feuchter Saum am Ufer.
 	color *= mix(0.68, 1.0, smoothstep(sea_y - 0.05, sea_y + 0.24, world_position.y + (medium - 0.5) * 0.12));
 

@@ -71,6 +71,7 @@ func open_game(sim: GameSim) -> void:
 	view = GameView.new()
 	add_child(view)
 	view.setup(sim, visuals, library)
+	view.runner = runner
 	hud = Hud.new()
 	add_child(hud)
 	hud.setup(view, runner, visuals)

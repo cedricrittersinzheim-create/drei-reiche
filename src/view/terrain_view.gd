@@ -25,6 +25,7 @@ func setup(space: MapSpace, textures: MapTextures, visuals: VisualConfig) -> voi
 	_grid = space.grid
 	material.shader = preload("res://shaders/terrain.gdshader")
 	textures.bind(material)
+	material.set_shader_parameter("road_map", textures.road_texture)
 	material.set_shader_parameter("sea_y", space.sea_y)
 	material.set_shader_parameter("color_meadow", visuals.terrain_colors[WorldMap.Terrain.MEADOW])
 	material.set_shader_parameter("color_forest", visuals.terrain_colors[WorldMap.Terrain.FOREST])
@@ -57,18 +58,10 @@ func ground_changed(nodes: Array[int]) -> void:
 	_dirty.clear()
 
 
-func _slope(node: int, dir: int) -> float:
-	var ahead: int = _grid.neighbor(node, dir)
-	var behind: int = _grid.neighbor(node, dir + 3)
-	var a: int = _map.heights[ahead if ahead != HexGrid.NONE else node]
-	var b: int = _map.heights[behind if behind != HexGrid.NONE else node]
-	return (a - b) * 0.5 * MapSpace.HEIGHT_STEP
-
-
 func _normal(node: int) -> Vector3:
 	var gradient: Vector3 = Vector3.ZERO
 	for i: int in 3:
-		gradient += _directions[i] * _slope(node, MID_DIRS[i])
+		gradient += _directions[i] * _space.slope(node, MID_DIRS[i])
 	gradient *= 2.0 / (3.0 * MapSpace.EDGE * MapSpace.EDGE)
 	return Vector3(-gradient.x, 1.0, -gradient.z).normalized()
 
@@ -114,8 +107,7 @@ func _build(chunk: int) -> ArrayMesh:
 			if near == HexGrid.NONE:
 				_put(slot * 4 + 1 + i, here, normal, weights, positions, normals, colors, weights_low, weights_high)
 				continue
-			var middle: Vector3 = (here + _space.node_position(near)) * 0.5
-			middle.y += (_slope(node, MID_DIRS[i]) - _slope(near, MID_DIRS[i])) / 8.0
+			var middle: Vector3 = _space.edge_middle(node, MID_DIRS[i])
 			var mixed: PackedFloat32Array = _weights(near)
 			for k: int in 8:
 				mixed[k] = (mixed[k] + weights[k]) * 0.5

@@ -16,12 +16,16 @@ var last_step_usec: int = 0
 var _accumulator: float = 0.0
 
 
+## Anteil des angefangenen Takts, für weiche Bewegungen zwischen zwei Takten.
+func fraction() -> float:
+	return clampf(_accumulator * sim.data.ticks_per_second, 0.0, 1.0)
+
+
 func _process(delta: float) -> void:
 	if sim == null:
 		return
 	if speed == 0:
 		# In der Pause bleiben Bauaufträge möglich: Sie wirken im nächsten Takt.
-		_accumulator = 0.0
 		return
 	var tick_length: float = 1.0 / sim.data.ticks_per_second
 	_accumulator = minf(_accumulator + delta * speed, tick_length * MAX_STEPS_PER_FRAME)
