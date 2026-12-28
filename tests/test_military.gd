@@ -177,3 +177,16 @@ func _soldiers_outside(sim: GameSim) -> int:
 	for settler: Settler in sim.economy.settlers.values():
 		count += 1 if settler.job == Settler.Job.SOLDIER else 0
 	return count
+
+
+## Bier, Schwert und Schild treffen sich nur, wenn sie ins selbe Lager gehen.
+func test_equipment_goes_to_the_headquarters() -> void:
+	var sim: GameSim = _colony()
+	var store: Building = _ready_house(sim, &"lagerhaus", Vector2i(9, 0))
+	_run(sim, 400)
+	var flag: RoadFlag = sim.transport.network.flags[sim.transport.houses.flag_of(store)]
+	for id: StringName in [&"bier", &"schwert", &"schild"] as Array[StringName]:
+		var type: int = sim.data.ware_index(id)
+		sim.transport.created[0][type] += 1
+		sim.transport.place_ware(type, flag, 0, sim.tick)
+	_until(sim, 4000, func() -> bool: return _hq(sim).soldiers[0] == sim.data.start_soldiers + 1, "Ausgebildet im Hauptquartier")

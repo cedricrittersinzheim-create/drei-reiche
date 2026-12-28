@@ -136,13 +136,14 @@ func remember(sight: Vision, nodes: Array[int]) -> void:
 		sight.known_road[node] = transport.network.road_bits(node, map)
 
 
-## Aussehen eines Bauwerks: Nummer des Gebäudes, +128 für eine Baustelle.
+## Aussehen eines Bauwerks: Nummer des Gebäudes, +64 wenn es Land hält, +128
+## für eine Baustelle.
 ## Bei einem Feld die Wuchsstufe.
 func look_of(node: int) -> int:
 	match map.object_kind[node]:
 		WorldMap.Obj.BUILDING, WorldMap.Obj.BUILDING_PART:
 			var building: Building = buildings[map.object_ref[node]]
-			return data.buildings.keys().find(building.type) + (0 if building.phase == Building.Phase.DONE else 128)
+			return data.buildings.keys().find(building.type) + (64 if building.holds_land else 0) + (0 if building.phase == Building.Phase.DONE else 128)
 		WorldMap.Obj.FIELD:
 			return map.object_data[node]
 	return 0

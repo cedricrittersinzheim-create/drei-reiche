@@ -2,6 +2,7 @@ extends SceneTree
 ## Startet das echte Spiel, bedient es über Eingabeereignisse und legt Bilder ab.
 ## Aufruf: godot --path . -s tools/shots.gd -- Zielordner [Szene ...]
 ## Szenen: menue uebersicht baumodus vorschau strasse waren bauen siedlung industrie berg felder wirtschaft nebel nah
+##         militaer kampf sieg
 
 const STARTERS: Array[StringName] = [&"holzfaeller", &"foerster", &"saegewerk", &"steinmetz", &"lagerhaus"]
 const INDUSTRY: Array[StringName] = [
@@ -22,7 +23,7 @@ func _run() -> void:
 	_folder = arguments[0]
 	var scenes: PackedStringArray = arguments.slice(1)
 	if scenes.is_empty():
-		scenes = ["menue", "uebersicht", "baumodus", "vorschau", "strasse", "waren", "bauen", "siedlung", "industrie", "berg", "felder", "wirtschaft", "nebel", "nah"]
+		scenes = ["menue", "uebersicht", "baumodus", "vorschau", "strasse", "waren", "bauen", "siedlung", "industrie", "berg", "felder", "wirtschaft", "nebel", "nah", "militaer", "kampf", "sieg"]
 	_main = (load("res://src/app/main.tscn") as PackedScene).instantiate()
 	root.add_child(_main)
 	await _frames(3)
@@ -113,6 +114,9 @@ func _scene(scene: String) -> void:
 			await _frames(8)
 			_main.view.give_order(SimCommand.Kind.DEV_REMOVE_SCOUTS, 0)
 			rig.distance = 60.0
+		"militaer", "kampf", "sieg":
+			_war(scene)
+			rig.distance = 30.0 if scene == "militaer" else 14.0
 		"nah":
 			rig.distance = 13.0
 			rig.target += Vector3(9.0, 0.0, -4.0)
@@ -143,6 +147,56 @@ func _fill_store() -> void:
 	for type: int in sim.data.wares.size():
 		sim.buildings.values()[0].stock[type] += 60
 		sim.transport.created[0][type] += 60
+
+
+## Alle vier Militärgebäude, gegenüber ein gegnerischer Turm; bei "kampf"
+## mitten im Zweikampf, bei "sieg" nach dem Fall des letzten Postens.
+func _war(scene: String) -> void:
+	var sim: GameSim = _main.view.sim
+	var rig: CameraRig = _main.view.camera_rig
+	_fill_store()
+	for rank: int in 4:
+		sim.buildings.values()[0].soldiers[rank] += 6
+	var goal: int = sim.map.starts[1]
+	for id: StringName in [&"militaer_2", &"militaer_1", &"militaer_4", &"militaer_3"] as Array[StringName]:
+		var post: Building = SettlementBuilder.add(sim, 0, id, true, goal)
+		for i: int in 900:
+			sim.step()
+			if post == null or post.holds_land:
+				break
+	# Flaggen verworfener Bauplätze stören das Bild.
+	for flag: RoadFlag in sim.transport.network.flags.values():
+		if flag.segments.is_empty() and flag.player == 0 and flag.node != _hq_flag():
+			sim.transport.remove_flag(flag.node)
+	var front: Building = null
+	for building: Building in sim.buildings.values():
+		if building.player == 0 and building.holds_land and (front == null or sim.map.grid.distance(building.node, goal) < sim.map.grid.distance(front.node, goal)):
+			front = building
+	var enemy: Building = null
+	for node: int in sim.map.grid.nodes_in_radius(front.node, 12):
+		if sim.check_placement(node, 0, &"militaer_3") == BuildRules.Reason.OK and sim.map.grid.distance(node, goal) < sim.map.grid.distance(front.node, goal):
+			for near: int in sim.map.grid.nodes_in_radius(node, 3):
+				sim.map.set_owner(near, 1)
+			enemy = sim.economy.place(&"militaer_3", node, 1)
+			break
+	enemy.phase = Building.Phase.DONE
+	enemy.garrison = [Vector2i(3, 7), Vector2i(2, 6), Vector2i(1, 5)] as Array[Vector2i]
+	if scene == "sieg":
+		enemy.garrison = [Vector2i(0, 1)] as Array[Vector2i]
+	sim.territory.claim(enemy)
+	rig.target = _main.view.space.node_position(front.node if scene == "militaer" else enemy.node)
+	_main.view.select_house(enemy.id if scene != "militaer" else front.id)
+	if scene == "militaer":
+		return
+	if scene == "sieg":
+		sim.territory.raze(sim.map.object_ref[goal])
+	for i: int in 1000:
+		sim.step()
+	sim.queue(SimCommand.at_house(SimCommand.Kind.ATTACK, 0, enemy.node, 9))
+	for i: int in 6000:
+		sim.step()
+		if sim.military.winner == 0 or (scene == "kampf" and enemy.guard != 0 and sim.military.fallen[1] > 0 and sim.transport.houses.soldier_count(enemy) > 0 and sim.economy.settlers[enemy.guard].task == Settler.Task.DEFEND):
+			break
 
 
 func _flag_near_mine() -> int:

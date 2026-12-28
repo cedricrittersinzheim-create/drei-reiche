@@ -8,8 +8,8 @@ Nach jedem Meilenstein: Bericht, dann auf „Weiter“ warten.
 | M2 | Flaggen, Straßen, Träger, einzelne Waren, Staus | **fertig** |
 | M3 | Hauptquartier, Bauphasen, Holz- und Steinkette | **fertig** |
 | M4 | Nahrung, Bergbau, Metall, Werkzeuge, Geologen | **fertig** |
-| M5 | Militär, Gebiet, Kampf, Sieg | offen, als Nächstes |
-| M6 | KI, vollständige Partie | offen |
+| M5 | Militär, Gebiet, Kampf, Sieg | **fertig** |
+| M6 | KI, vollständige Partie | offen, als Nächstes |
 | M7 | Drei Völker, Hafen und Schiffe | offen |
 | M8 | Finale Grafik, Sound, Tutorial, Balancing, Export | offen |
 
@@ -62,12 +62,21 @@ Nach jedem Meilenstein: Bericht, dann auf „Weiter“ warten.
 - [x] Startgebiet reicht bis in den Berg; jeder Startplatz erreicht alle vier Vorkommen
 - [x] Tests: jede Kette, Werkzeugkreislauf, Vorgaben, Geologe, Speichern in jeder Arbeit, Umwandlung alter Stände
 
+## M5: erledigt
+
+- [x] Aus Siedler, Bier, Schwert und Schild wird im Hauptquartier ein Soldat; 12 Soldaten zu Beginn
+- [x] Vier Militärgebäude sichern Land, sobald ein Soldat einzieht; Mindestabstand untereinander
+- [x] Besatzung nach Vorgabe für Grenze und Hinterland, Austausch über das Lager
+- [x] Münzen befördern über vier Ränge, je Gebäude abschaltbar; Verwundete genesen
+- [x] Angriff auf gesehene Gebäude in Reichweite, Zweikämpfe am Tor, Eroberung oder Rückzug
+- [x] Verlorenes Land nimmt Gebäude, Flaggen und Straßen mit
+- [x] Niederlage ohne Gebiet, Sieg als letztes Reich
+- [x] Nebel zeigt fremde Bauwerke und Grenzen auf dem zuletzt gesehenen Stand
+- [x] Tests: Gebiet, jede Kampfphase samt Speichern, Zufallskriege, ganze Partie von der Startkarte bis zum Sieg, Umwandlung alter Stände
+
 ## Vorgemerkt
 
-- M5: Bier, Schwerter, Schilde und Münzen werden erst vom Militär verbraucht.
-
-- M5: Startgebiet und Sicht an das Hauptquartier koppeln, sobald Gebäude Gebiet halten und verlieren können.
-- M5: Gegnerische Gebäude im erkundeten Gebiet mit letztem bekannten Stand zeigen.
+- M6: Bis dahin bleiben Gegner in ihrem Startgebiet; sie bauen nichts und greifen nicht an.
 - M7: Karte mit Fluss für das Wüstenvolk.
 - M8: Helligkeit der niedrigsten Browser-Stufe (ohne Schatten) angleichen.
 - M8: Uferlinie glätten, fernes Baummodell verfeinern, Bildrate auf dem Zielgerät messen.

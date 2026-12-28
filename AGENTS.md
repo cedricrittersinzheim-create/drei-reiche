@@ -13,7 +13,7 @@ Benötigt Godot 4.7.2 (Standard-Version, kein .NET). Liegt es nicht als `godot` 
 | Spiel starten | `godot --path .` |
 | Alle Tests | `tools/test.sh` |
 | Einzelne Tests | `tools/test.sh test_grid` |
-| Messwerte ohne Grafik | `godot --headless --path . -s tools/benchmark.gd` |
+| Messwerte ohne Grafik | `godot --headless --path . -s tools/benchmark.gd [-- Teil ...]` |
 | Bilder des echten Spiels | `godot --path . -s tools/shots.gd -- Zielordner [Szene ...]` |
 | Browser-Version bauen | `tools/build_web.sh`, Ergebnis in `build/web` |
 
@@ -26,11 +26,12 @@ Ohne Grafikkarte: `xvfb-run -a -s "-screen 0 1600x900x24"` voranstellen (Softwar
   - `RoadRules` Wegsuche und Bauprüfung, `RoadNetwork` Flaggen, Abschnitte und Routen, `Transport` Waren und Träger.
   - `Houses` Gebäudeverzeichnis und Bedarf, `Economy` Baustellen, Betriebe, Lager und Siedler, `Forest` Bäume und Felder.
   - `Production` was ein Betrieb als Nächstes herstellt und woran es hakt, `PlayerSettings` Vorgaben des Spielers.
+  - `Territory` wem welches Land gehört und was beim Verlust untergeht, `Military` Soldaten, Angriff und Sieg.
   - `DepositPlacer` Vorkommen, `Geology` Schilder des Geologen, `Wildlife` Wild und Fische.
 - `src/view/` 3D-Darstellung. Liest die Simulation, ändert sie nie.
 - `src/ui/` Oberfläche. `src/app/` Einstieg, Tastenbelegung, Taktgeber.
 - `assets/models/` Ersatzmodelle, siehe `ASSETS.md`.
-- `tests/` je Datei ein eigener Prozess, laufen parallel. `EconomyCase` Hilfen für Betriebe, `SettlementBuilder` baut Siedlungen wie ein Spieler.
+- `tests/` je Datei ein eigener Prozess, laufen parallel. `EconomyCase` Hilfen für Betriebe, `MilitaryCase` zwei Reiche auf ebener Karte, `SettlementBuilder` baut Siedlungen wie ein Spieler.
 
 ## Feste Regeln
 
@@ -49,6 +50,7 @@ Ohne Grafikkarte: `xvfb-run -a -s "-screen 0 1600x900x24"` voranstellen (Softwar
 
 ## Stolperfallen
 
+- Gebäude im Spiel nur über `Territory.raze()` entfernen und über `GameSim.check_placement()` prüfen; `Economy.remove()` allein lässt Land und Sicht zurück.
 - `PackedInt32Array`-Literale in konstanten, typisierten Dictionaries liefern in Godot 4.7.2 falsche Werte. Einzelne Konstanten verwenden.
 - `"text".contains("")` ist in Godot `false`.
 - Neue `class_name`-Klassen sind erst nach `--import` bekannt; `tools/test.sh` erledigt das.

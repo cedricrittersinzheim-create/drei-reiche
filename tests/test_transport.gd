@@ -317,3 +317,26 @@ func test_version_3_save_is_converted() -> void:
 	check(sim.transport.created[0][1] > boards, "Das Sägewerk arbeitet weiter")
 	var copy: SaveGame.LoadResult = SaveGame.decode(data, SaveGame.encode(sim))
 	check_eq(copy.sim.checksum(), sim.checksum(), "Lässt sich im neuen Format speichern")
+
+
+## Stand aus M4: Zwei Militärgebäude ohne Besatzung, eines noch im Bau.
+func test_version_4_save_is_converted() -> void:
+	var data: GameData = GameData.load_default()
+	var result: SaveGame.LoadResult = SaveGame.decode(data, FileAccess.get_file_as_bytes("res://tests/fixtures/stand_v4.sav"))
+	check_eq(result.error, "", "Alter Spielstand lässt sich laden")
+	var sim: GameSim = result.sim
+	_check_all(sim, "Umgewandelter Stand")
+	var post: Building = null
+	for building: Building in sim.buildings.values():
+		if building.type == &"militaer_1":
+			post = building
+		if building.type == &"hauptquartier":
+			check(building.holds_land, "Das Hauptquartier hält das Gebiet")
+			check_eq(building.soldiers[0], data.start_soldiers, "Anfangsbesatzung")
+	check(not post.holds_land, "Noch unbesetzt")
+	for i: int in 20:
+		_run(sim, 100)
+		_check_all(sim, "Takt %d" % sim.tick)
+	check(post.holds_land, "Jetzt zieht ein Soldat ein")
+	var copy: SaveGame.LoadResult = SaveGame.decode(data, SaveGame.encode(sim))
+	check_eq(copy.sim.checksum(), sim.checksum(), "Lässt sich im neuen Format speichern")

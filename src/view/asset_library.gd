@@ -30,7 +30,7 @@ func mesh(key: String) -> Mesh:
 
 ## Eigenes Modell des Gebäudes, sonst das allgemeine seiner Baugröße.
 func house_key(def: GameData.BuildingDef) -> String:
-	if def.work != null or def.storage:
+	if def.work != null or def.storage or def.military != null:
 		return "house_%s" % def.id
 	return "ghost_%d" % def.size
 
@@ -155,7 +155,7 @@ func _placeholder(key: String) -> Mesh:
 		"frame_5_1", "frame_5_2", "frame_5_3", "frame_6_1", "frame_6_2", "frame_6_3":
 			_frame(builder, FRAME_SIZE[int(key[6])], int(key[8]))
 		_:
-			if not IndustryModels.build(key, builder, self):
+			if not IndustryModels.build(key, builder, self) and not MilitaryModels.build(key, builder, self):
 				push_error("Unbekannte Modellkennung: " + key)
 	return builder.build()
 

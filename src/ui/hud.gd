@@ -46,6 +46,11 @@ var _economy: EconomyPanel
 var _economy_toggle: Button
 var _house: HousePanel
 var _stock: Label
+var _result: PanelContainer
+var _result_title: Label
+var _result_text: Label
+## Die Partie ist entschieden und das Ergebnis schon gezeigt.
+var _is_decided: bool = false
 var _active_tab: int = BuildRules.BuildClass.SMALL
 
 
@@ -65,6 +70,8 @@ func setup(view: GameView, runner: SimRunner, visuals: VisualConfig) -> void:
 	_create_developer_panel()
 	_create_economy_panel()
 	_create_house_panel()
+	_create_result_panel()
+	_is_decided = _outcome() != 0
 	_view.build_mode_changed.connect(_on_build_mode_changed)
 	_view.tool_changed.connect(_on_tool_changed)
 	_show_tab(_active_tab)
@@ -86,7 +93,7 @@ func _create_top_bar() -> void:
 	row.add_child(_build_toggle)
 	_economy_toggle = UiTheme.button("Wirtschaft", _toggle_economy)
 	_economy_toggle.toggle_mode = true
-	_economy_toggle.tooltip_text = "Transport, Verteilung, Werkzeuge und Vorräte (T)"
+	_economy_toggle.tooltip_text = "Transport, Verteilung, Werkzeuge, Vorräte und Militär (T)"
 	row.add_child(_economy_toggle)
 	row.add_child(VSeparator.new())
 	for entry: Array in [[0, "Pause", "Pause (P)"], [1, "1×", "Normales Tempo (1)"], [2, "2×", "Doppeltes Tempo (2)"], [4, "4×", "Vierfaches Tempo (3)"]]:
@@ -104,7 +111,7 @@ func _create_top_bar() -> void:
 	row.add_child(_clock)
 	row.add_child(VSeparator.new())
 	_stock = UiTheme.label("", 15)
-	_stock.tooltip_text = "Vorrat in deinen Lagern und freie Siedler"
+	_stock.tooltip_text = "Vorrat in deinen Lagern, freie Siedler und Soldaten in Gebäuden"
 	_stock.mouse_filter = Control.MOUSE_FILTER_STOP
 	row.add_child(_stock)
 	row.add_child(VSeparator.new())
@@ -253,7 +260,7 @@ func _on_tool_changed() -> void:
 		GameView.Tool.ROAD:
 			_description.text = "Klicke Anfang und Ende an; der Weg wird gesucht. Mit Umschalt entstehen Flaggen entlang der Straße. Rechtsklick bricht ab."
 		GameView.Tool.DEMOLISH:
-			_description.text = "Entfernt Straßen, Flaggen und Gebäude. Mit der Flagge fallen ihre Straßen und das angeschlossene Gebäude. Getragene und eingelagerte Waren gehen verloren."
+			_description.text = "Entfernt Straßen, Flaggen und Gebäude. Mit der Flagge fallen ihre Straßen und das angeschlossene Gebäude, mit einem Militärgebäude das Land, das nur es hält. Getragene und eingelagerte Waren gehen verloren."
 		_:
 			_description.text = "Wähle ein Gebäude. Die Symbole auf der Karte zeigen, was wo passt."
 
@@ -359,6 +366,45 @@ func _create_house_panel() -> void:
 	_house.setup(_view)
 
 
+func _create_result_panel() -> void:
+	_result = PanelContainer.new()
+	_root.add_child(_result)
+	var column: VBoxContainer = VBoxContainer.new()
+	column.add_theme_constant_override("separation", 12)
+	_result.add_child(column)
+	_result_title = UiTheme.label("", 34, UiTheme.OCHRE)
+	_result_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(_result_title)
+	_result_text = UiTheme.label("", 17)
+	_result_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(_result_text)
+	var row: HBoxContainer = HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	column.add_child(row)
+	row.add_child(UiTheme.button("Weiter ansehen", func() -> void: _result.visible = false))
+	row.add_child(UiTheme.button("Hauptmenü", func() -> void: menu_requested.emit()))
+	_result.visible = false
+
+
+## 1 = gewonnen, -1 = verloren, 0 = noch offen.
+func _outcome() -> int:
+	if _view.sim.transport.houses.realms[GameView.PLAYER] == Houses.Realm.DEFEATED:
+		return -1
+	return 1 if _view.sim.military.winner == GameView.PLAYER else 0
+
+
+func _check_outcome() -> void:
+	var outcome: int = _outcome()
+	if _is_decided or outcome == 0:
+		return
+	_is_decided = true
+	_result_title.text = "Sieg!" if outcome > 0 else "Niederlage"
+	_result_text.text = "Kein anderes Reich hält noch Land." if outcome > 0 else "Dein letztes Gebiet ist gefallen."
+	_result_text.text += "\nSpielzeit %s, gefallene Soldaten: %d" % [_clock.text, _view.sim.military.fallen[GameView.PLAYER]]
+	_result.visible = true
+	_result.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+
+
 func _toggle_economy() -> void:
 	_economy.visible = not _economy.visible
 	_economy_toggle.set_pressed_no_signal(_economy.visible)
@@ -377,6 +423,7 @@ func _process(_delta: float) -> void:
 		if event.player == GameView.PLAYER:
 			show_message(event.text, event.is_error)
 	_update_stock()
+	_check_outcome()
 	_update_tooltip()
 	if _performance.visible:
 		_performance.text = "%d Bilder/s   Qualitätsstufe %d von %d   Takt %.2f ms   Zeichenaufrufe %d   Dreiecke %d Tsd." % [
@@ -397,6 +444,11 @@ func _update_stock() -> void:
 			food += houses.stored(GameView.PLAYER, type)
 	parts.append("Nahrung %d" % food)
 	parts.append("Siedler %d" % houses.free_settlers(GameView.PLAYER))
+	var soldiers: int = 0
+	for building: Building in houses.all.values():
+		if building.player == GameView.PLAYER:
+			soldiers += houses.soldier_count(building)
+	parts.append("Soldaten %d" % soldiers)
 	var text: String = "   ".join(parts)
 	if _stock.text != text:
 		_stock.text = text
@@ -407,7 +459,8 @@ func _update_tooltip() -> void:
 	var sign: Geology.Sign = _view.sim.economy.geology.signs.get(node)
 	if sign != null and sign.player != GameView.PLAYER:
 		sign = null
-	_tooltip.visible = (_view.build_mode or sign != null) and node != HexGrid.NONE \
+	var enemy: Building = _view.enemy_house_at(node) if node != HexGrid.NONE else null
+	_tooltip.visible = (_view.build_mode or sign != null or enemy != null) and node != HexGrid.NONE \
 		and _view.sim.vision[GameView.PLAYER].state_of(node) != Vision.State.UNKNOWN
 	if not _tooltip.visible:
 		return
@@ -438,6 +491,8 @@ func _update_tooltip() -> void:
 		_:
 			_tooltip_title.text = _describe_node(node)
 			_tooltip_text.text = "%s, Höhe %d" % [terrain_name, sim.map.heights[node] - sim.data.sea_level]
+			if enemy != null:
+				_tooltip_text.text = "Gebäude eines Gegners, Klick zeigt Angriff und Stärke" if enemy.holds_land else "Gebäude eines Gegners"
 			if sign != null:
 				_tooltip_text.text += "\nGeologe: %s" % _describe_sign(sign)
 			_tooltip_text.add_theme_color_override("font_color", UiTheme.PAPER_DIM)
@@ -454,6 +509,8 @@ static func _describe_sign(sign: Geology.Sign) -> String:
 
 func _describe_node(node: int) -> String:
 	var sim: GameSim = _view.sim
+	if not _view.sees(node) and maxi(sim.map.object_kind[node], sim.vision[GameView.PLAYER].known_kind[node]) >= WorldMap.Obj.FLAG:
+		return _describe_memory(node)
 	match sim.map.object_kind[node]:
 		WorldMap.Obj.TREE:
 			return "Baum" if sim.map.tree_stage(node) == sim.data.tree_stages - 1 else "Junger Baum"
@@ -474,6 +531,20 @@ func _describe_node(node: int) -> String:
 	if sim.map.owner[node] != GameView.PLAYER:
 		return "Außerhalb deines Gebiets"
 	return CLASS_TEXT[sim.rules.classes[node]]
+
+
+## Außer Sicht weiß der Spieler nur, was er zuletzt gesehen hat.
+func _describe_memory(node: int) -> String:
+	var sight: Vision = _view.sim.vision[GameView.PLAYER]
+	match sight.known_kind[node]:
+		WorldMap.Obj.BUILDING, WorldMap.Obj.BUILDING_PART:
+			var def: GameData.BuildingDef = _view.sim.data.buildings.values()[sight.known_look[node] & 63]
+			return "Zuletzt gesehen: %s" % def.name
+		WorldMap.Obj.FLAG:
+			return "Zuletzt gesehen: Flagge"
+		WorldMap.Obj.ROAD:
+			return "Zuletzt gesehen: Straße"
+	return "Außerhalb deines Gebiets"
 
 
 func _describe_flag(flag: RoadFlag) -> String:

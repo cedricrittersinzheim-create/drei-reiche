@@ -18,6 +18,10 @@ class Layer:
 	var colors: PackedColorArray = PackedColorArray()
 
 
+## Abstand der Kämpfenden von der Mitte.
+const DUEL_REACH: float = 0.30
+
+var _sim: GameSim
 var _transport: Transport
 var _economy: Economy
 var _vision: Vision
@@ -33,6 +37,7 @@ var _ware_keys: PackedStringArray = PackedStringArray()
 
 func setup(sim: GameSim, player: int, space: MapSpace, textures: MapTextures, library: AssetLibrary,
 		visuals: VisualConfig, material: ShaderMaterial) -> void:
+	_sim = sim
 	_transport = sim.transport
 	_economy = sim.economy
 	_vision = sim.vision[player]
@@ -142,6 +147,12 @@ func _finish_carrier(segment: RoadSegment, carrier: Carrier, pose: Transform3D) 
 func _draw_settler(settler: Settler, fraction: float) -> void:
 	var from: int = settler.node()
 	var pose: Transform3D
+	if settler.job == Settler.Job.SOLDIER and not settler.is_walking():
+		if settler.task in [Settler.Task.SIEGE, Settler.Task.DEFEND]:
+			_draw_duelist(settler, fraction)
+			return
+		if _transport.map.object_kind[from] == WorldMap.Obj.BUILDING:
+			return # Steht noch hinter der Tür.
 	if settler.is_walking():
 		var to: int = settler.trail[settler.at + 1]
 		pose = _walk_pose(from, to, minf((settler.progress + fraction) / _transport.rules.step_ticks(from, to), 1.0))
@@ -165,6 +176,23 @@ func _draw_settler(settler: Settler, fraction: float) -> void:
 	_draw(_settler_key(settler), pose, _visuals.player_colors[settler.player])
 	if settler.load != Settler.NOTHING:
 		_draw(_ware_keys[settler.load], pose * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.43, 0.22)), Color.WHITE)
+
+
+## Angreifer und Verteidiger stehen sich am Tor gegenüber; über ihnen ihre Gesundheit.
+func _draw_duelist(soldier: Settler, fraction: float) -> void:
+	var gate: Vector3 = _space.node_position(soldier.node())
+	var away: Vector3 = gate - _space.node_position(_space.grid.neighbor(soldier.node(), HexGrid.Dir.NW))
+	away.y = 0.0
+	away = away.normalized()
+	var side: float = 1.0 if soldier.task == Settler.Task.SIEGE else -1.0
+	var place: Vector3 = gate + away * side * DUEL_REACH + Vector3(-away.z, 0.0, away.x) * 0.45
+	place.y = _space.height_at(place.x, place.z)
+	var toward: Vector3 = away * -side
+	var time: float = _sim.tick + fraction + (0.0 if side > 0.0 else 7.0)
+	_draw(_settler_key(soldier), _busy_pose(place, atan2(toward.x, toward.z), time), _visuals.player_colors[soldier.player])
+	for i: int in soldier.health:
+		var offset: Vector3 = Vector3((i - (soldier.health - 1) * 0.5) * 0.13, 1.05 if side > 0.0 else 1.25, 0.0)
+		_draw("pip", Transform3D(Basis.IDENTITY, place + offset), _visuals.player_colors[soldier.player])
 
 
 func _draw_animal(animal: Wildlife.Animal, fraction: float) -> void:
@@ -191,6 +219,8 @@ func _settler_key(settler: Settler) -> String:
 			return "person_build"
 		Settler.Job.GEOLOGIST:
 			return "person_geologist"
+		Settler.Job.SOLDIER:
+			return "person_soldier_%d" % settler.rank
 		Settler.Job.WORKER:
 			if settler.house != 0:
 				return "person_%s" % _transport.houses.def_of(_transport.houses.all[settler.house]).work.action

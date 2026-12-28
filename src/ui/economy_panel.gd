@@ -1,6 +1,7 @@
 class_name EconomyPanel
 extends PanelContainer
-## Wirtschaftsfenster: Transport, Verteilung, Werkzeugvorrat und Bestandsgrenzen.
+## Wirtschaftsfenster: Transport, Verteilung, Werkzeugvorrat, Bestandsgrenzen
+## und Vorgaben fürs Militär.
 
 const HEIGHT: float = 430.0
 const LIMIT_STEP: int = 5
@@ -13,7 +14,7 @@ var _pages: Array[Control] = []
 
 func setup(view: GameView) -> void:
 	_view = view
-	custom_minimum_size.x = 430.0
+	custom_minimum_size.x = 470.0
 	var column: VBoxContainer = VBoxContainer.new()
 	column.add_theme_constant_override("separation", 6)
 	add_child(column)
@@ -25,6 +26,7 @@ func setup(view: GameView) -> void:
 	_add_page(column, "Verteilung", _list("Anteil je Betrieb an einer knappen Ware, 0 = keine Lieferung. Baustellen gehen immer vor.", _shares()))
 	_add_page(column, "Werkzeuge", _list("So viele Werkzeuge hält der Schlosser vorrätig. Was ein Betrieb gerade braucht, fertigt er ohnehin zuerst.", _tools()))
 	_add_page(column, "Vorräte", _list("Ab diesem Bestand im Lager pausieren die Betriebe, die diese Ware herstellen.", _limits()))
+	_add_page(column, "Militär", _list("Besatzung: 0 = ein Mann, %d = volles Haus. Die Grenze ist überall, wo ein gegnerisches Militärgebäude in Angriffsweite liegt. Soldat wird, wer im Hauptquartier Bier, Schwert und Schild vorfindet; so viele freie Siedler bleiben davon verschont." % view.sim.data.max_level, _military()))
 	_show(0)
 
 
@@ -95,6 +97,24 @@ func _tools() -> Array[SettingsList.Entry]:
 			var entry: SettingsList.Entry = _entry(SimCommand.Kind.SET_TOOL_TARGET, data.wares[type].id, data.wares[type].name, type, data.max_tool_target)
 			entry.read = func() -> int: return _settings().tool_targets[type]
 			result.append(entry)
+	return result
+
+
+func _military() -> Array[SettingsList.Entry]:
+	var data: GameData = _view.sim.data
+	var result: Array[SettingsList.Entry] = []
+	for line: Array in [["border", "Besatzung an der Grenze", data.max_level], ["interior", "Besatzung im Hinterland", data.max_level],
+			["reserve", "Siedler in Reserve", data.max_reserve]]:
+		var entry: SettingsList.Entry = SettingsList.Entry.new()
+		entry.command = SimCommand.Kind.SET_MILITARY
+		entry.id = StringName(str(line[0]))
+		entry.label = str(line[1])
+		entry.highest = line[2]
+		entry.stock = func() -> String: return ""
+		result.append(entry)
+	result[0].read = func() -> int: return _settings().border_level
+	result[1].read = func() -> int: return _settings().interior_level
+	result[2].read = func() -> int: return _settings().reserve
 	return result
 
 

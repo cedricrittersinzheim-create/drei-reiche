@@ -434,6 +434,8 @@ func _parse_buildings(source: Dictionary) -> void:
 		buildings[def.id] = def
 		if not def.headquarters:
 			building_order.append(def.id)
+	if buildings.size() > 64:
+		errors.append("buildings: Der Nebel merkt sich höchstens 64 Gebäudearten.")
 	if headquarters.is_empty():
 		errors.append("buildings: Das Hauptquartier fehlt.")
 	for size_index: int in SIZES.size():

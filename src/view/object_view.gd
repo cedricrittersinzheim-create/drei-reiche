@@ -30,7 +30,8 @@ var _player: int
 var _columns: int
 var _chunks: Array[Node3D] = []
 var _dirty: Dictionary[int, bool] = {}
-var _known: PackedByteArray
+## Was der Spieler je Knoten sieht, als Zahl; ändert sie sich, wird neu gezeichnet.
+var _looks: PackedInt32Array
 
 
 func setup(sim: GameSim, player: int, space: MapSpace, textures: MapTextures, library: AssetLibrary, visuals: VisualConfig) -> void:
@@ -44,10 +45,10 @@ func setup(sim: GameSim, player: int, space: MapSpace, textures: MapTextures, li
 	_player = player
 	material.shader = preload("res://shaders/object.gdshader")
 	textures.bind(material)
-	_known = PackedByteArray()
-	_known.resize(_grid.count)
+	_looks = PackedInt32Array()
+	_looks.resize(_grid.count)
 	for node: int in _grid.count:
-		_known[node] = 1 if _is_known(node) else 0
+		_looks[node] = _look(node)
 	_columns = ceili(float(_grid.width) / CHUNK)
 	for chunk: int in _columns * ceili(float(_grid.height) / CHUNK):
 		var parent: Node3D = Node3D.new()
@@ -70,9 +71,9 @@ func owner_changed(nodes: Array[int]) -> void:
 
 func fog_changed(nodes: Array[int]) -> void:
 	for node: int in nodes:
-		var known: int = 1 if _is_known(node) else 0
-		if _known[node] != known:
-			_known[node] = known
+		var look: int = _look(node)
+		if _looks[node] != look:
+			_looks[node] = look
 			_dirty[_chunk_of(node)] = true
 
 
@@ -84,6 +85,34 @@ func apply_changes() -> void:
 
 func _is_known(node: int) -> bool:
 	return _textures.is_revealing_all() or _sim.vision[_player].state_of(node) != Vision.State.UNKNOWN
+
+
+func _is_live(node: int) -> bool:
+	return _textures.is_revealing_all() or _sim.vision[_player].sees(node)
+
+
+## Außer Sicht gelten der letzte bekannte Besitzer und das letzte bekannte Bauwerk.
+func _owner_of(node: int) -> int:
+	return _map.owner[node] if _is_live(node) else _sim.vision[_player].known_owner[node]
+
+
+func _kind_of(node: int) -> int:
+	if _is_live(node):
+		return _map.object_kind[node]
+	var known: int = _sim.vision[_player].known_kind[node]
+	if known != WorldMap.Obj.NONE:
+		return known
+	return _map.object_kind[node] if _map.object_kind[node] < WorldMap.Obj.FLAG else WorldMap.Obj.NONE
+
+
+func _building_look(node: int) -> int:
+	return _sim.look_of(node) if _is_live(node) else _sim.vision[_player].known_look[node]
+
+
+func _look(node: int) -> int:
+	if not _is_known(node):
+		return -1
+	return _kind_of(node) | _owner_of(node) << 4 | _building_look(node) << 12
 
 
 func _chunk_of(node: int) -> int:
@@ -99,7 +128,7 @@ func _rebuild(chunk: int) -> void:
 	for y: int in range(y0, mini(y0 + CHUNK, _grid.height)):
 		for x: int in range(x0, mini(x0 + CHUNK, _grid.width)):
 			var node: int = y * _grid.width + x
-			if _known[node] == 1:
+			if _is_known(node):
 				_collect(node, batches)
 	var origin: Vector3 = Vector3((x0 + CHUNK * 0.5) * MapSpace.EDGE, 3.0, (y0 + CHUNK * 0.5) * MapSpace.ROW)
 	for key: String in batches:
@@ -143,9 +172,11 @@ func _collect(node: int, batches: Dictionary[String, Batch]) -> void:
 	var jitter: Vector3 = Vector3(random % 100 / 100.0 - 0.5, 0.0, random / 100 % 100 / 100.0 - 0.5) * 0.55
 	var tone: float = random / 7 % 100 / 100.0
 	var owner_color: Color = Color.WHITE
-	if _map.owner[node] != WorldMap.NO_OWNER:
-		owner_color = _visuals.player_colors[_map.owner[node]]
-	match _map.object_kind[node]:
+	var owner: int = _owner_of(node)
+	if owner != WorldMap.NO_OWNER:
+		owner_color = _visuals.player_colors[owner]
+	var kind: int = _kind_of(node)
+	match kind:
 		WorldMap.Obj.TREE:
 			var size: float = STAGE_SCALE[_map.tree_stage(node)] * (0.88 + tone * 0.3)
 			_add(batches, "tree_%d" % _map.tree_species(node), _on_ground(place + jitter), spin, size, Color.WHITE, tone)
@@ -156,31 +187,34 @@ func _collect(node: int, batches: Dictionary[String, Batch]) -> void:
 		WorldMap.Obj.FLAG:
 			_add(batches, "flag", place, 0.35, 1.0, owner_color, 0.5)
 		WorldMap.Obj.BUILDING:
-			var building: Building = _sim.buildings[_map.object_ref[node]]
-			var def: GameData.BuildingDef = _sim.data.buildings[building.type]
-			if building.phase == Building.Phase.DONE:
+			var look: int = _building_look(node)
+			var def: GameData.BuildingDef = _sim.data.buildings.values()[look & 63]
+			var building: Building = _sim.buildings[_map.object_ref[node]] if _is_live(node) else null
+			if look < 128:
 				_add(batches, _library.house_key(def), place, DOOR_YAW, 1.0, owner_color, 0.5)
-			elif building.steps_done == 0:
+				if look >= 64 and def.military != null:
+					_add(batches, "banner_%s" % def.id, place, DOOR_YAW, 1.0, owner_color, 0.5)
+			elif building == null or building.steps_done == 0:
 				_add(batches, "site_%d" % def.size, place, DOOR_YAW, 1.0, owner_color, 0.5)
 			else:
 				var stage: int = 1 + building.steps_done * 3 / _sim.transport.houses.total_steps(building)
 				_add(batches, "frame_%d_%d" % [def.size, mini(stage, 3)], place, DOOR_YAW, 1.0, owner_color, 0.5)
 		WorldMap.Obj.FIELD:
-			_add(batches, "field_%d" % _map.object_data[node], place, 0.0, 1.0, Color.WHITE, tone)
+			_add(batches, "field_%d" % _building_look(node), place, 0.0, 1.0, Color.WHITE, tone)
 		WorldMap.Obj.NONE:
 			_collect_decoration(node, random, batches)
 	var sign: Geology.Sign = _sim.economy.geology.signs.get(node)
 	if sign != null and sign.player == _player:
 		_add(batches, "sign_%d_%d" % [sign.kind, sign.level], _on_ground(place + Vector3(-0.35, 0.0, 0.35)), 0.3, 1.0, Color.WHITE, 0.5)
-	if _map.owner[node] != WorldMap.NO_OWNER and _is_border(node) and _map.object_kind[node] != WorldMap.Obj.FLAG:
+	if owner != WorldMap.NO_OWNER and kind != WorldMap.Obj.FLAG and _is_border(node, owner):
 		if _map.heights[node] >= _sim.data.sea_level:
 			_add(batches, "border", _on_ground(place + Vector3(0.35, 0.0, 0.3)), 0.0, 1.0, owner_color, 0.5)
 
 
-func _is_border(node: int) -> bool:
+func _is_border(node: int, owner: int) -> bool:
 	for dir: int in HexGrid.DIR_COUNT:
 		var near: int = _grid.neighbor(node, dir)
-		if near != HexGrid.NONE and _map.owner[near] != _map.owner[node]:
+		if near != HexGrid.NONE and _owner_of(near) != owner:
 			return true
 	return false
 

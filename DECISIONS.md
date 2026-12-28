@@ -35,7 +35,7 @@
 | 31 | Sind weniger als 10 Siedler frei, zieht alle 45 Sekunden einer ins Hauptquartier | Verhindert Stillstand; Werte in `data/rules.json`. |
 | 32 | Mittlere und große Bauplätze werden zuerst eingeebnet, kleine nicht. Fremde Gebäude bleiben unberührt, kein Hang wird steiler, als Straßen erlauben | Gelände ändert sich sichtbar, ohne Bestehendes zu zerstören. |
 | 33 | Abriss vernichtet gelagerte und verbaute Waren, der Siedler geht heim | Kein Kostentrick durch Bauen und Abreißen. |
-| 34 | Hauptquartier weder baubar noch abreißbar; Startgebiet bleibt vorerst fest | Gebietswechsel gehört zu M5. |
+| 34 | Hauptquartier weder baubar noch abreißbar; sein Gebiet fällt mit ihm | Seit M5, siehe 50 und 57. |
 | 35 | Testquelle und Testabnehmer gibt es nur noch als Befehl für Tests, Messungen und alte Spielstände | Ersetzt durch echte Lager. |
 | 36 | Alte Spielstände bekommen ihr Hauptquartier auf dem nächsten freien großen Platz, sonst wird der Startplatz geräumt; Baustellen beginnen von vorn | Straßen und Waren bleiben erhalten. |
 | 37 | Wird eine Straße abgerissen, deren Träger gerade an einer vollen Flagge tauschen wollte, geht auch die zugesagte Ware verloren | Ihr Platz ist bereits vergeben; sonst liefe die Flagge über. |
@@ -51,6 +51,16 @@
 | 47 | Die Waffenschmiede fertigt Schwert und Schild abwechselnd | Das Militär braucht beides. |
 | 48 | Schilder des Geologen sieht nur sein Spieler; sie verschwinden nach 10 Minuten | Vorkommen ändern sich durch Abbau. |
 | 49 | Alte Spielstände bekommen Werkzeuge, Vorkommen, Wild und das größere Startgebiet, aber kein neues Gelände | Liegt der Berg dort weiter weg, ist Bergbau erst mit der Gebietserweiterung (M5) möglich. |
+| 50 | Ein neues Militärgebäude nimmt nur herrenloses Land. Land wechselt erst durch Eroberung oder Fall; dann entscheidet das nähere Gebäude | Niemand verliert Häuser, nur weil nebenan gebaut wird. |
+| 51 | Was auf verlorenem Land steht, geht unter; seine Bewohner laufen heim | Land ist der eigentliche Einsatz des Kampfes. |
+| 52 | Keine Kaserne: Ausgebildet wird im Hauptquartier. Bier, Schwert und Schild gehen dorthin, Münzen zu den Militärgebäuden | Eine Lieferkette weniger zu erklären. |
+| 53 | Am Tor kämpft immer nur ein Paar. Wer zuschlägt, entscheidet der Zufall im Verhältnis der Stärke | Jeder Kampf ist sichtbar und nachvollziehbar. |
+| 54 | Ein Mann bleibt immer im Haus. Nachbargebäude helfen bei der Verteidigung nicht mit | Bewusst einfach; M6 zeigt, ob die KI mehr braucht. |
+| 55 | Angriffsweite 20 Knoten; Militärgebäude sehen 9 Knoten über ihr Gebiet hinaus | Benachbarte Reiche liegen rund 17 Knoten auseinander und müssen sich sehen. |
+| 56 | Ein belagertes Gebäude lässt sich nicht abreißen | Sonst ließe sich jede Eroberung im letzten Moment vereiteln. |
+| 57 | Das Hauptquartier wird zerstört, nicht erobert. Besiegt ist, wer kein Gebiet mehr hält | Klares Ende; mit weiteren Militärgebäuden spielt man ohne Hauptquartier weiter. |
+| 58 | Je Lager bleiben 5 freie Siedler vom Militär verschont, einstellbar | Die Wirtschaft soll nicht am Heer ersticken. |
+| 59 | Katapulte, Fernkämpfer und Verwundete, die sich zurückziehen, gibt es nicht | Nicht Teil von M5. |
 
 ## Offen
 

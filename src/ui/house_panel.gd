@@ -11,6 +11,10 @@ var _title: Label
 var _status: Label
 var _wares: Label
 var _demolish: Button
+var _coins: CheckButton
+var _attack: HBoxContainer
+var _attack_count: Label
+var _wanted: int = 1
 var _elapsed: float = 0.0
 
 
@@ -28,17 +32,45 @@ func setup(view: GameView) -> void:
 	column.add_child(_status)
 	_wares = UiTheme.label("", 14, UiTheme.PAPER_DIM)
 	column.add_child(_wares)
+	_coins = CheckButton.new()
+	_coins.text = "Münzen annehmen"
+	_coins.tooltip_text = "Je Münze steigt ein Soldat im Rang"
+	_coins.focus_mode = Control.FOCUS_NONE
+	_coins.toggled.connect(func(active: bool) -> void: _order(SimCommand.Kind.SET_COINS, 1 if active else 0))
+	column.add_child(_coins)
+	_attack = HBoxContainer.new()
+	column.add_child(_attack)
+	_attack.add_child(UiTheme.button("−", func() -> void: _change_count(-1)))
+	_attack_count = UiTheme.label("", 16, UiTheme.OCHRE)
+	_attack_count.custom_minimum_size.x = 96.0
+	_attack_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_attack.add_child(_attack_count)
+	_attack.add_child(UiTheme.button("+", func() -> void: _change_count(1)))
+	_attack.add_child(UiTheme.button("Alle", func() -> void: _change_count(1000)))
+	_attack.add_child(UiTheme.button("Angreifen", func() -> void: _order(SimCommand.Kind.ATTACK, _wanted)))
 	var row: HBoxContainer = HBoxContainer.new()
 	column.add_child(row)
 	_demolish = UiTheme.button("Abreißen", _tear_down)
 	row.add_child(_demolish)
 	row.add_child(UiTheme.button("Schließen", func() -> void: _view.select_house(0)))
-	_view.house_selected.connect(refresh)
+	_view.house_selected.connect(func() -> void:
+		_wanted = 1
+		refresh())
 	refresh()
 
 
 func _tear_down() -> void:
 	_view.give_order(SimCommand.Kind.DEMOLISH, _view.sim.buildings[_view.selected_house].node)
+
+
+func _order(kind: int, value: int) -> void:
+	_view.sim.queue(SimCommand.at_house(kind, GameView.PLAYER, _view.sim.buildings[_view.selected_house].node, value))
+	_elapsed = REFRESH_SECONDS
+
+
+func _change_count(by: int) -> void:
+	_wanted += by
+	refresh()
 
 
 func _process(delta: float) -> void:
@@ -65,10 +97,33 @@ func refresh() -> void:
 	var building: Building = _view.sim.buildings[_view.selected_house]
 	var def: GameData.BuildingDef = _view.sim.data.buildings[building.type]
 	_title.text = def.name
+	if building.player != GameView.PLAYER:
+		_show_enemy(building)
+		return
+	_attack.visible = false
+	_coins.visible = def.military != null and building.phase == Building.Phase.DONE
+	_coins.set_pressed_no_signal(building.accepts_coins)
 	_status.text = status_text(_view.sim, building)
 	_wares.text = _ware_text(building, def)
 	_wares.visible = not _wares.text.is_empty()
 	_demolish.visible = not def.headquarters
+	_place()
+
+
+func _show_enemy(building: Building) -> void:
+	_coins.visible = false
+	_demolish.visible = false
+	_wares.visible = false
+	var ready: int = _view.sim.military.available(GameView.PLAYER, building) if building.holds_land else 0
+	_wanted = clampi(_wanted, 1, maxi(1, ready))
+	_attack.visible = ready > 0
+	_attack_count.text = "%d von %d" % [_wanted, ready]
+	if not building.holds_land:
+		_status.text = "Gegnerisches Gebäude. Es fällt, wenn der Gegner das Land verliert."
+	elif ready > 0:
+		_status.text = "Gegnerisches Militärgebäude. So viele Soldaten in Reichweite können angreifen, die stärksten zuerst."
+	else:
+		_status.text = "Gegnerisches Militärgebäude. Keine freien Soldaten in Reichweite: Je Gebäude bleibt einer zurück."
 	_place()
 
 
@@ -93,7 +148,7 @@ static func status_text(sim: GameSim, building: Building) -> String:
 			return "Im Bau: %d von %d Abschnitten" % [building.steps_done, sim.transport.houses.total_steps(building)] \
 				+ ("" if crew.timer > 0 else ", wartet auf Waren")
 	if def.headquarters or def.storage:
-		return "Freie Siedler: %d, Lasttiere: %d" % [building.settlers, building.animals]
+		return "Freie Siedler: %d, Lasttiere: %d, Soldaten: %d" % [building.settlers, building.animals, sim.transport.houses.soldier_count(building)]
 	if def.military != null:
 		if building.besieger != 0:
 			return "Wird angegriffen!"
@@ -168,6 +223,14 @@ func _ware_text(building: Building, def: GameData.BuildingDef) -> String:
 		elif def.storage:
 			if building.stock[type] > 0:
 				lines.append("%s: %d" % [wares[type].name, building.stock[type]])
+	if def.military != null and building.phase == Building.Phase.DONE:
+		var ranks: Array[GameData.RankDef] = _view.sim.data.ranks
+		for rank: int in range(ranks.size() - 1, -1, -1):
+			var count: int = building.garrison.reduce(func(sum: int, state: Vector2i) -> int: return sum + (1 if state.x == rank else 0), 0)
+			if count > 0:
+				lines.append("%s: %d" % [ranks[rank].name, count])
+		lines.append("Münzen: %d von %d" % [building.stock[_view.sim.data.coin], def.military.coins])
+		return "\n".join(lines)
 	if def.storage and building.phase == Building.Phase.DONE:
 		return _in_columns(lines)
 	if def.work != null and building.phase == Building.Phase.DONE:

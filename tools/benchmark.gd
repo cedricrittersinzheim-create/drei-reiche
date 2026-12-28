@@ -1,9 +1,25 @@
 extends SceneTree
-## Messwerte ohne Grafik: godot --headless --path . -s tools/benchmark.gd
+## Messwerte ohne Grafik: godot --headless --path . -s tools/benchmark.gd [-- Teil ...]
+## Teile: karten verkehr siedlungen krieg
 
 
 func _initialize() -> void:
 	var data: GameData = GameData.load_default()
+	var parts: PackedStringArray = OS.get_cmdline_user_args()
+	if parts.is_empty():
+		parts = ["karten", "verkehr", "siedlungen", "krieg"]
+	if parts.has("karten"):
+		_maps(data)
+	if parts.has("verkehr"):
+		_traffic(data)
+	if parts.has("siedlungen"):
+		_settlements(data)
+	if parts.has("krieg"):
+		_war(data)
+	quit()
+
+
+func _maps(data: GameData) -> void:
 	for size: int in [64, 96, 128]:
 		var begin: int = Time.get_ticks_usec()
 		var sim: GameSim = GameSim.new_game(data, 1, size, 4)
@@ -25,9 +41,45 @@ func _initialize() -> void:
 		print("%3d x %3d: Karte %d ms | alle Bauklassen %.1f ms | Takt %.4f ms | Takt mit Bauauftrag %.2f ms | Speichern %.1f ms (%d KB) | Laden %d ms" % [
 			size, size, (created - begin) / 1000, (classes - created) / 1000.0, (stepped - classes) / 5000000.0,
 			(ordered - stepped) / 500000.0, (saved - ordered) / 1000.0, bytes.size() / 1024, (loaded - saved) / 1000])
-	_traffic(data)
-	_settlements(data)
-	quit()
+
+
+## Vier Reiche mit vielen Posten; alle greifen ständig an.
+func _war(data: GameData) -> void:
+	var sim: GameSim = GameSim.new_game(data, 1, 96, 4)
+	var center: int = sim.map.grid.index(48, 48)
+	for player: int in 4:
+		sim.buildings.values()[player].soldiers[1] = 400
+		for i: int in 6:
+			var post: Building = SettlementBuilder.add(sim, player, &"militaer_3", true, center)
+			for t: int in 900:
+				if post == null or post.holds_land:
+					break
+				sim.step()
+	var orders: int = 0
+	var slowest: int = 0
+	var most: int = 0
+	var begin: int = Time.get_ticks_usec()
+	for i: int in 4000:
+		if i % 100 == 0:
+			var player: int = i / 100 % 4
+			for target: Building in sim.buildings.values():
+				if target.player != player and target.holds_land and sim.military.available(player, target) > 8:
+					sim.queue(SimCommand.create(SimCommand.Kind.DEV_ADD_SCOUT, player, target.node))
+					sim.queue(SimCommand.at_house(SimCommand.Kind.ATTACK, player, target.node, 20))
+					orders += 1
+					break
+		var before: int = Time.get_ticks_usec()
+		sim.step()
+		slowest = maxi(slowest, Time.get_ticks_usec() - before)
+		var outside: int = 0
+		for settler: Settler in sim.economy.settlers.values():
+			outside += 1 if settler.job == Settler.Job.SOLDIER else 0
+		most = maxi(most, outside)
+	var fallen: int = 0
+	for count: int in sim.military.fallen:
+		fallen += count
+	print("Krieg: %d Gebäude, %d Angriffe, höchstens %d Soldaten draußen, %d Gefallene | Takt %.3f ms, langsamster %.2f ms" % [
+		sim.buildings.size(), orders, most, fallen, (Time.get_ticks_usec() - begin) / 4000000.0, slowest / 1000.0])
 
 
 ## Vier Siedlungen mit vielen Betrieben, die bauen und arbeiten.

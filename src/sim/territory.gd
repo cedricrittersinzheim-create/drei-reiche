@@ -36,6 +36,7 @@ func claim(building: Building) -> void:
 
 func _hold(building: Building) -> void:
 	building.holds_land = true
+	map.touch(building.node)
 	version += 1
 	vision[building.player].add_source(building.id, building.node, houses.land_radius(building) + data.vision_margin)
 

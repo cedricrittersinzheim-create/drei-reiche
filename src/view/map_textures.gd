@@ -53,6 +53,7 @@ func refresh_heights() -> void:
 	height_texture.update(_image(_map.heights))
 
 
+## Außer Sicht erscheint das Straßennetz so, wie der Spieler es zuletzt sah.
 func refresh_roads(network: RoadNetwork) -> void:
 	var bits: PackedByteArray = PackedByteArray()
 	bits.resize(_map.grid.count)
@@ -64,7 +65,18 @@ func refresh_roads(network: RoadNetwork) -> void:
 				var near: int = _map.grid.neighbor(node, dir)
 				if (i > 0 and near == segment.path[i - 1]) or (i < segment.path.size() - 1 and near == segment.path[i + 1]):
 					bits[node] |= 1 << dir
+	if not _reveal_all:
+		for node: int in bits.size():
+			if not _vision.sees(node):
+				bits[node] = _vision.known_road[node]
 	road_texture.update(_image(bits))
+
+
+func has_road(nodes: Array[int]) -> bool:
+	for node: int in nodes:
+		if _vision.known_road[node] != 0 or _map.object_kind[node] in [WorldMap.Obj.ROAD, WorldMap.Obj.FLAG]:
+			return true
+	return false
 
 
 func fog_changed(nodes: Array[int]) -> void:

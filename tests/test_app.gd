@@ -234,10 +234,15 @@ func test_every_building_has_models() -> void:
 		check(library.mesh(library.house_key(def)).get_surface_count() > 0, "Modell %s" % def.id)
 		for stage: int in [1, 2, 3]:
 			check(library.mesh("frame_%d_%d" % [def.size, stage]).get_surface_count() > 0, "Rohbau %s" % def.id)
+		if def.military != null:
+			check(library.mesh("banner_%s" % def.id).get_surface_count() > 0, "Banner %s" % def.id)
 		if def.work != null:
 			check(library.mesh("person_%s" % def.work.action).get_surface_count() > 0, "Figur %s" % def.work.worker)
 	for ware: GameData.WareDef in data.wares:
 		check(library.mesh("ware_%s" % ware.id).get_surface_count() > 0, "Ware %s" % ware.name)
+	for rank: int in data.ranks.size():
+		check(library.mesh("person_soldier_%d" % rank).get_surface_count() > 0, "Soldat %d" % rank)
+	check(library.mesh("pip").get_surface_count() > 0, "Gesundheitspunkt")
 	for stage: int in Forest.RIPE + 1:
 		check(library.mesh("field_%d" % stage).get_surface_count() > 0, "Feld %d" % stage)
 	for kind: int in 5:
@@ -269,7 +274,7 @@ func test_economy_window_changes_settings() -> void:
 	var window: EconomyPanel = _main.find_children("*", "EconomyPanel", true, false)[0]
 	check(window.get_viewport_rect().encloses(window.get_global_rect()), "Fenster liegt ganz im Bild")
 	var settings: PlayerSettings = _main.view.sim.transport.houses.settings[0]
-	for step: Array in [[1, "kohle:eisenschmelze", "−"], [2, "axt", "+"], [3, "wasser", "−"]]:
+	for step: Array in [[1, "kohle:eisenschmelze", "−"], [2, "axt", "+"], [3, "wasser", "−"], [4, "border", "−"]]:
 		(window._tabs.get_child(step[0] as int) as Button).pressed.emit()
 		check(window._pages[step[0] as int].is_visible_in_tree(), "Seite %s offen" % step[0])
 		for button: Button in window._pages[step[0] as int].find_children("*", "Button", true, false):
@@ -279,6 +284,7 @@ func test_economy_window_changes_settings() -> void:
 	check_eq(settings.share(4, &"eisenschmelze"), 2, "Weniger Kohle für die Schmelze")
 	check_eq(settings.tool_targets[_main.data.ware_index(&"axt")], 1, "Eine Axt auf Vorrat")
 	check_eq(settings.limits[_main.data.ware_index(&"wasser")], EconomyPanel.HIGHEST_LIMIT, "Grenze für Wasser")
+	check_eq(settings.border_level, _main.data.border_level - 1, "Kleinere Besatzung an der Grenze")
 	await _close()
 
 
@@ -373,4 +379,73 @@ func test_view_follows_simulation_changes() -> void:
 	check_eq(view.sim.vision[0].state_of(view.sim.map.starts[1]), Vision.State.VISIBLE, "Späher deckt auf")
 	check(is_equal_approx(view.space.height_at(view.space.node_position(node).x, view.space.node_position(node).z),
 		view.sim.map.heights[node] * MapSpace.HEIGHT_STEP), "Höhe stimmt mit der Karte überein")
+	await _close()
+
+
+## Gegnerisches Gebäude anklicken, Soldaten wählen, angreifen, gewinnen.
+func test_attack_with_the_mouse_until_victory() -> void:
+	await _open()
+	var view: GameView = _main.view
+	var sim: GameSim = view.sim
+	var home: int = sim.map.starts[0]
+	var post: Building = null
+	for node: int in sim.map.grid.nodes_in_radius(home, 11):
+		if sim.map.grid.distance(node, home) >= 7 and sim.check_placement(node, 0, &"militaer_1") == BuildRules.Reason.OK \
+				and not sim.transport.rules.find_walk(sim.map.grid.neighbor(home, HexGrid.Dir.SE), sim.map.grid.neighbor(node, HexGrid.Dir.SE)).is_empty():
+			# Der letzte Posten des Gegners, mitten im eigenen Vorfeld.
+			for near: int in sim.map.grid.nodes_in_radius(node, 2):
+				sim.map.set_owner(near, 1)
+			post = sim.economy.place(&"militaer_1", node, 1)
+			break
+	post.phase = Building.Phase.DONE
+	post.garrison = [Vector2i(0, 1)] as Array[Vector2i]
+	sim.territory.claim(post)
+	sim.territory.raze(sim.map.object_ref[sim.map.starts[1]])
+	await _frames(3)
+	view.camera_rig.look_at_point(view.space.node_position(post.node))
+	view.camera_rig.snap()
+	var panel: HousePanel = _main.find_children("*", "HousePanel", true, false)[0]
+	await _click(post.node, MOUSE_BUTTON_LEFT)
+	check(panel.visible and panel._attack.visible and not panel._demolish.visible, "Fenster bietet den Angriff an")
+	check_eq(panel._attack_count.text, "1 von %d" % (sim.data.start_soldiers - 1), "Verfügbare Soldaten")
+	for button: Button in panel.find_children("*", "Button", true, false):
+		if button.text in ["Alle", "Angreifen"]:
+			button.pressed.emit()
+	await _ticks(2)
+	var hud: Hud = _main.hud
+	var seen: Dictionary[String, bool] = {}
+	for i: int in 3000:
+		if sim.military.winner >= 0:
+			break
+		sim.step()
+		if i % 10 == 0:
+			await _frames(1)
+			for key: String in ["person_soldier_0", "pip"] as Array[String]:
+				seen[key] = seen.get(key, false) or view._traffic.drawn(key) > 0
+	check_eq(sim.military.winner, 0, "Gewonnen")
+	check(seen["person_soldier_0"] and seen["pip"], "Soldaten und Zweikampf waren zu sehen")
+	await _frames(3)
+	check(hud._result.visible and hud._result_title.text == "Sieg!", "Siegesmeldung")
+	check(hud._result.get_viewport_rect().encloses(hud._result.get_global_rect()), "Meldung liegt im Bild")
+	await _close()
+
+
+## Was außer Sicht gerät, bleibt so stehen, wie es zuletzt zu sehen war.
+func test_fog_shows_remembered_buildings() -> void:
+	await _open()
+	var view: GameView = _main.view
+	var sim: GameSim = view.sim
+	var node: int = sim.map.starts[1]
+	view.give_order(SimCommand.Kind.DEV_ADD_SCOUT, node)
+	await _ticks(2)
+	view.give_order(SimCommand.Kind.DEV_REMOVE_SCOUTS, 0)
+	await _ticks(2)
+	sim.territory.raze(sim.map.object_ref[node])
+	await _frames(3)
+	check_eq(view._objects._kind_of(node), WorldMap.Obj.BUILDING, "Noch im Nebel zu sehen")
+	check(_main.hud._describe_node(node).contains("Hauptquartier"), "Hinweis nennt das Gebäude")
+	view.give_order(SimCommand.Kind.DEV_ADD_SCOUT, node)
+	await _ticks(2)
+	await _frames(2)
+	check(view._objects._kind_of(node) != WorldMap.Obj.BUILDING, "Beim Hinsehen verschwunden")
 	await _close()

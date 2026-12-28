@@ -38,7 +38,13 @@ func _refresh() -> void:
 		if state == Vision.State.UNKNOWN:
 			continue
 		var color: Color = _visuals.terrain_colors[map.terrain[node * 2]]
-		match map.object_kind[node]:
+		var owner: int = map.owner[node]
+		var kind: int = map.object_kind[node]
+		if not all_known and state == Vision.State.EXPLORED:
+			owner = vision.known_owner[node]
+			if kind >= WorldMap.Obj.FLAG or vision.known_kind[node] != WorldMap.Obj.NONE:
+				kind = vision.known_kind[node]
+		match kind:
 			WorldMap.Obj.TREE:
 				color = color.darkened(0.28)
 			WorldMap.Obj.ROCK:
@@ -46,11 +52,11 @@ func _refresh() -> void:
 			WorldMap.Obj.ROAD:
 				color = Color(0.72, 0.56, 0.36)
 			WorldMap.Obj.FLAG, WorldMap.Obj.BUILDING, WorldMap.Obj.BUILDING_PART:
-				color = _visuals.player_colors[map.owner[node]].lightened(0.35)
+				color = _visuals.player_colors[owner].lightened(0.35)
 		if map.terrain[node * 2] != WorldMap.Terrain.WATER:
 			color = color * (0.80 + (map.heights[node] - 10) * 0.018)
-			if map.owner[node] != WorldMap.NO_OWNER:
-				color = color.lerp(_visuals.player_colors[map.owner[node]], 0.28)
+			if owner != WorldMap.NO_OWNER:
+				color = color.lerp(_visuals.player_colors[owner], 0.28)
 		if state == Vision.State.EXPLORED:
 			color = color.darkened(0.45)
 		bytes[node * 3] = clampi(int(color.r * 255.0), 0, 255)

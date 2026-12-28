@@ -30,7 +30,7 @@ var target_reason: int = BuildRules.Reason.OK
 ## Straßenwerkzeug: gewählter Anfang und Verlauf bis zum Zielknoten.
 var road_start: int = HexGrid.NONE
 var road_path: PackedInt32Array = PackedInt32Array()
-## Angeklicktes eigenes Gebäude; 0 = keins.
+## Angeklicktes eigenes oder gegnerisches Gebäude; 0 = keins.
 var selected_house: int = 0
 var runner: SimRunner
 
@@ -142,9 +142,22 @@ func select_house(id: int) -> void:
 
 
 func _house_at(node: int) -> int:
-	if sim.map.owner[node] != PLAYER or sim.map.object_kind[node] not in [WorldMap.Obj.BUILDING, WorldMap.Obj.BUILDING_PART]:
+	if sim.map.object_kind[node] not in [WorldMap.Obj.BUILDING, WorldMap.Obj.BUILDING_PART]:
+		return 0
+	var sight: Vision = sim.vision[PLAYER]
+	if not textures.is_revealing_all() and not sight.sees(node) and sight.known_kind[node] == WorldMap.Obj.NONE:
 		return 0
 	return sim.map.object_ref[node]
+
+
+func sees(node: int) -> bool:
+	return textures.is_revealing_all() or sim.vision[PLAYER].sees(node)
+
+
+## Gegnerisches Gebäude, von dem der Spieler weiß.
+func enemy_house_at(node: int) -> Building:
+	var building: Building = sim.buildings.get(_house_at(node))
+	return building if building != null and building.player != PLAYER else null
 
 
 func set_reveal_all(enabled: bool) -> void:
@@ -153,6 +166,7 @@ func set_reveal_all(enabled: bool) -> void:
 	for node: int in sim.map.grid.count:
 		all.append(node)
 	_objects.fog_changed(all)
+	textures.refresh_roads(sim.transport.network)
 
 
 func give_order(kind: int, node: int, building: StringName = &"") -> void:
@@ -197,6 +211,8 @@ func _apply_sim_changes() -> void:
 	var vision: Vision = sim.vision[PLAYER]
 	if not vision.changed.is_empty():
 		textures.fog_changed(vision.changed.keys())
+		if textures.has_road(vision.changed.keys()):
+			textures.refresh_roads(network)
 		_objects.fog_changed(vision.changed.keys())
 		vision.changed.clear()
 
@@ -290,7 +306,7 @@ func _check(node: int) -> int:
 		return BuildRules.Reason.OK if is_flag else BuildRules.Reason.NEEDS_FLAG
 	if tool == Tool.FLAG:
 		return sim.rules.check_flag(node, PLAYER)
-	return sim.rules.check_building(node, PLAYER, sim.data.buildings[selected_building].size)
+	return sim.check_placement(node, PLAYER, selected_building)
 
 
 func _input(event: InputEvent) -> void:
