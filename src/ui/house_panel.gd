@@ -15,6 +15,11 @@ var _coins: CheckButton
 var _attack: HBoxContainer
 var _attack_count: Label
 var _wanted: int = 1
+var _raid: Button
+var _voyages: HBoxContainer
+var _settle: Button
+var _explore: Button
+var _cancel: Button
 var _elapsed: float = 0.0
 
 
@@ -48,6 +53,19 @@ func setup(view: GameView) -> void:
 	_attack.add_child(UiTheme.button("+", func() -> void: _change_count(1)))
 	_attack.add_child(UiTheme.button("Alle", func() -> void: _change_count(1000)))
 	_attack.add_child(UiTheme.button("Angreifen", func() -> void: _order(SimCommand.Kind.ATTACK, _wanted)))
+	_raid = UiTheme.button("", func() -> void: _order(SimCommand.Kind.RAID, _view.sim.data.raid_max))
+	_raid.tooltip_text = "Soldaten aus den Lagern bei deinem Hafen setzen mit dem Schiff über"
+	column.add_child(_raid)
+	_voyages = HBoxContainer.new()
+	column.add_child(_voyages)
+	_settle = UiTheme.button("Expedition", func() -> void: _view.select_tool(GameView.Tool.EXPEDITION))
+	_settle.tooltip_text = "Einen Hafen an einem fernen Ufer gründen"
+	_voyages.add_child(_settle)
+	_explore = UiTheme.button("Meer erkunden", func() -> void: _order(SimCommand.Kind.EXPLORE_SEA, 0))
+	_explore.tooltip_text = "Ein Schiff segelt in unbekannte Gewässer und kehrt zurück"
+	_voyages.add_child(_explore)
+	_cancel = UiTheme.button("Fahrt absagen", func() -> void: _order(SimCommand.Kind.CANCEL_VOYAGE, 0))
+	_voyages.add_child(_cancel)
 	var row: HBoxContainer = HBoxContainer.new()
 	column.add_child(row)
 	_demolish = UiTheme.button("Abreißen", _tear_down)
@@ -101,6 +119,13 @@ func refresh() -> void:
 		_show_enemy(building)
 		return
 	_attack.visible = false
+	_raid.visible = false
+	var is_harbor: bool = _view.sim.transport.houses.is_harbor(building)
+	var voyage: Voyage = _view.sim.shipping.voyage_from(building) if is_harbor else null
+	_voyages.visible = is_harbor
+	_settle.visible = voyage == null
+	_explore.visible = voyage == null
+	_cancel.visible = voyage != null
 	_coins.visible = def.military != null and building.phase == Building.Phase.DONE
 	_coins.set_pressed_no_signal(building.accepts_coins)
 	_status.text = status_text(_view.sim, building)
@@ -114,6 +139,10 @@ func _show_enemy(building: Building) -> void:
 	_coins.visible = false
 	_demolish.visible = false
 	_wares.visible = false
+	_voyages.visible = false
+	var by_sea: int = _view.sim.shipping.available_by_sea(GameView.PLAYER, building) if building.holds_land else 0
+	_raid.visible = by_sea > 0
+	_raid.text = "Übers Meer angreifen: %d Soldaten" % by_sea
 	var ready: int = _view.sim.military.available(GameView.PLAYER, building) if building.holds_land else 0
 	_wanted = clampi(_wanted, 1, maxi(1, ready))
 	_attack.visible = ready > 0
@@ -122,6 +151,8 @@ func _show_enemy(building: Building) -> void:
 		_status.text = "Gegnerisches Gebäude. Es fällt, wenn der Gegner das Land verliert."
 	elif ready > 0:
 		_status.text = "Gegnerisches Militärgebäude. So viele Soldaten in Reichweite können angreifen, die stärksten zuerst."
+	elif by_sea > 0:
+		_status.text = "Gegnerisches Militärgebäude. Zu Lande ist niemand in Reichweite, aber dein Hafen liegt am selben Meer."
 	else:
 		_status.text = "Gegnerisches Militärgebäude. Keine freien Soldaten in Reichweite: Je Gebäude bleibt einer zurück."
 	_place()
@@ -147,6 +178,8 @@ static func status_text(sim: GameSim, building: Building) -> String:
 		Building.Phase.CONSTRUCTION:
 			return "Im Bau: %d von %d Abschnitten" % [building.steps_done, sim.transport.houses.total_steps(building)] \
 				+ ("" if crew.timer > 0 else ", wartet auf Waren")
+	if sim.transport.houses.is_harbor(building):
+		return _harbor_text(sim, building)
 	if def.headquarters or def.storage:
 		return "Freie Siedler: %d, Lasttiere: %d, Soldaten: %d" % [building.settlers, building.animals, sim.transport.houses.soldier_count(building)]
 	if def.military != null:
@@ -169,6 +202,20 @@ static func status_text(sim: GameSim, building: Building) -> String:
 	return "%s arbeitet" % def.work.worker
 
 
+static func _harbor_text(sim: GameSim, building: Building) -> String:
+	var text: String = "Siedler: %d, Soldaten: %d, eigene Schiffe: %d" % [building.settlers, sim.transport.houses.soldier_count(building), sim.shipping.count_ships(building.player)]
+	var voyage: Voyage = sim.shipping.voyage_from(building)
+	if voyage != null:
+		var missing: int = 0
+		for need: Vector2i in voyage.wanted:
+			missing += need.y
+		var purpose: String = ["Expedition", "Erkundung", "Angriff übers Meer"][voyage.kind]
+		return text + "\n%s: %s" % [purpose, "wartet auf ein Schiff" if voyage.ready else "es fehlen noch %d Lasten" % missing]
+	if not building.packed.is_empty():
+		text += "\n%d Lasten warten auf ein Schiff" % building.packed.size()
+	return text
+
+
 static func _problem(sim: GameSim, building: Building, work: GameData.WorkDef) -> String:
 	if work.is_indoor():
 		match sim.economy.production.obstacle(building):
@@ -176,6 +223,8 @@ static func _problem(sim: GameSim, building: Building, work: GameData.WorkDef) -
 				return "Das Vorkommen ist erschöpft"
 			Production.Obstacle.NO_ORDER:
 				return "Kein Werkzeug gewünscht, siehe Werkzeugvorrat (T)"
+			Production.Obstacle.ENOUGH_SHIPS:
+				return "Genug Schiffe, siehe Werkzeugvorrat (T)"
 			Production.Obstacle.LIMIT:
 				return "Der Vorrat reicht, siehe Bestandsgrenzen (T)"
 			Production.Obstacle.INPUT:

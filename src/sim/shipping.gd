@@ -9,6 +9,8 @@ extends RefCounted
 
 const PLAN_INTERVAL: int = 60
 const GATHER_INTERVAL: int = 20
+## In diesem Abstand prüft ein Erkunder, ob ringsum noch viel unbekannt ist.
+const UNKNOWN_RING: int = 4
 ## Kennungen für die Sicht der Schiffe.
 const SIGHT_ID_BASE: int = 1 << 28
 ## Meldungen über Fahrten, die nicht stattfinden können.
@@ -416,9 +418,39 @@ func harbor_towards(player: int, anchor: int) -> Building:
 
 ## Kann hier eine Expedition einen Hafen gründen?
 func is_landing_site(player: int, node: int) -> bool:
-	return vision[player].state_of(node) != Vision.State.UNKNOWN \
-		and transport.rules.rules.check_building(node, WorldMap.NO_OWNER, BuildRules.BuildClass.HARBOR) == BuildRules.Reason.OK \
-		and routes.anchor_of(node) != HexGrid.NONE
+	return check_landing(player, node) == BuildRules.Reason.OK
+
+
+func check_landing(player: int, node: int) -> int:
+	if vision[player].state_of(node) == Vision.State.UNKNOWN:
+		return BuildRules.Reason.UNKNOWN_LAND
+	if map.owner[node] != WorldMap.NO_OWNER:
+		return BuildRules.Reason.OWNED_LAND
+	var reason: int = transport.rules.rules.check_building(node, WorldMap.NO_OWNER, BuildRules.BuildClass.HARBOR)
+	if reason == BuildRules.Reason.OK and routes.anchor_of(node) == HexGrid.NONE:
+		return BuildRules.Reason.NO_COAST
+	return reason
+
+
+## Alle bekannten Bauplätze für Expeditionen an Meeren mit eigenem Hafen.
+func landing_sites(player: int) -> PackedInt32Array:
+	var seas: Dictionary[int, bool] = _own_seas(player)
+	var result: PackedInt32Array = PackedInt32Array()
+	if seas.is_empty():
+		return result
+	for node: int in grid.count:
+		if map.owner[node] == WorldMap.NO_OWNER and transport.rules.rules.is_at_coast(node) \
+				and is_landing_site(player, node) and seas.has(routes.sea_at(routes.anchor_of(node))):
+			result.append(node)
+	return result
+
+
+func _own_seas(player: int) -> Dictionary[int, bool]:
+	var seas: Dictionary[int, bool] = {}
+	for harbor: Building in houses.harbors(player):
+		seas[routes.sea_at(routes.anchor_of(harbor.node))] = true
+	seas.erase(0)
+	return seas
 
 
 func harbor_type(player: int) -> GameData.BuildingDef:
@@ -454,7 +486,7 @@ func explore(player: int, harbor: Building) -> String:
 		return NO_HARBOR
 	if voyage_from(harbor) != null:
 		return "In diesem Hafen wird schon eine Fahrt vorbereitet"
-	if _unknown_water(player, routes.anchor_of(harbor.node)) == HexGrid.NONE:
+	if unknown_water(player, routes.anchor_of(harbor.node)) == HexGrid.NONE:
 		return "Dieses Meer ist vollständig erkundet"
 	var voyage: Voyage = _new_voyage(player, Voyage.Kind.EXPLORE, harbor)
 	voyage.legs = data.explore_legs
@@ -499,10 +531,7 @@ func _raiders(harbor: Building) -> int:
 
 ## Landeplatz in Fußweite des Ziels: x = Ankerplatz, y = Uferknoten.
 func find_landing(player: int, target: Building) -> Vector2i:
-	var seas: Dictionary[int, bool] = {}
-	for harbor: Building in houses.harbors(player):
-		seas[routes.sea_at(routes.anchor_of(harbor.node))] = true
-	seas.erase(0)
+	var seas: Dictionary[int, bool] = _own_seas(player)
 	var best: Vector2i = Vector2i(HexGrid.NONE, HexGrid.NONE)
 	if seas.is_empty():
 		return best
@@ -901,12 +930,22 @@ func _site_lacks(building: Building, ship: Ship, type: int) -> bool:
 	return houses.missing(building, type) > expected
 
 
-func _unknown_water(player: int, from: int) -> int:
-	return routes.nearest(from, func(node: int) -> bool: return vision[player].explored[node] == 0)
+## Nächstes Wasser, von dem aus viel Neues zu sehen ist; danach auch kleine Lücken.
+func unknown_water(player: int, from: int) -> int:
+	var explored: PackedByteArray = vision[player].explored
+	var wide: int = routes.nearest(from, func(node: int) -> bool:
+		if explored[node] == 1:
+			return false
+		var unknown: int = 0
+		var around: PackedInt32Array = grid.ring(node, UNKNOWN_RING)
+		for near: int in around:
+			unknown += 1 - explored[near]
+		return unknown * 3 >= around.size() * 2)
+	return wide if wide != HexGrid.NONE else routes.nearest(from, func(node: int) -> bool: return explored[node] == 0)
 
 
 func _explore_on(ship: Ship, voyage: Voyage) -> void:
-	var next: int = _unknown_water(ship.player, ship.node()) if voyage.legs > 0 else HexGrid.NONE
+	var next: int = unknown_water(ship.player, ship.node()) if voyage.legs > 0 else HexGrid.NONE
 	if next != HexGrid.NONE:
 		voyage.legs -= 1
 		_sail(ship, next)

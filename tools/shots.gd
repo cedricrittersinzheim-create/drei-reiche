@@ -2,7 +2,7 @@ extends SceneTree
 ## Startet das echte Spiel, bedient es über Eingabeereignisse und legt Bilder ab.
 ## Aufruf: godot --path . -s tools/shots.gd -- Zielordner [Szene ...]
 ## Szenen: menue uebersicht baumodus vorschau strasse waren bauen siedlung industrie berg felder wirtschaft nebel nah gegner
-##         militaer kampf sieg
+##         militaer kampf sieg hafen see expedition inseln nebelfjord sonnenau
 
 const STARTERS: Array[StringName] = [&"holzfaeller", &"foerster", &"saegewerk", &"steinmetz", &"lagerhaus"]
 const INDUSTRY: Array[StringName] = [
@@ -23,7 +23,7 @@ func _run() -> void:
 	_folder = arguments[0]
 	var scenes: PackedStringArray = arguments.slice(1)
 	if scenes.is_empty():
-		scenes = ["menue", "uebersicht", "baumodus", "vorschau", "strasse", "waren", "bauen", "siedlung", "industrie", "berg", "felder", "wirtschaft", "nebel", "nah", "militaer", "kampf", "sieg", "gegner"]
+		scenes = ["menue", "uebersicht", "baumodus", "vorschau", "strasse", "waren", "bauen", "siedlung", "industrie", "berg", "felder", "wirtschaft", "nebel", "nah", "militaer", "kampf", "sieg", "gegner", "hafen", "see", "expedition", "inseln", "nebelfjord", "sonnenau"]
 	_main = (load("res://src/app/main.tscn") as PackedScene).instantiate()
 	root.add_child(_main)
 	await _frames(3)
@@ -124,11 +124,23 @@ func _scene(scene: String) -> void:
 			_main.view.set_reveal_all(true)
 			rig.target = _main.view.space.node_position(_main.view.sim.map.starts[1])
 			rig.distance = 34.0
+		"hafen", "see", "expedition", "inseln":
+			_port(scene)
+		"nebelfjord", "sonnenau":
+			var guests: Array[StringName] = [StringName(scene), &"eichmark"]
+			_main.start_new_game(2024, 96, 2, -1, guests)
+			_main.view.camera_rig.edge_scrolling = false
+			_fill_store()
+			_settlement(9000, [&"holzfaeller", &"saegewerk", &"militaer_2", &"imkerei" if scene == "nebelfjord" else &"dattelhain",
+				&"brauerei", &"militaer_1", &"baeckerei", &"foerster"])
+			_main.view.camera_rig.distance = 24.0
+			rig = _main.view.camera_rig
 		"nah":
 			rig.distance = 13.0
 			rig.target += Vector3(9.0, 0.0, -4.0)
 			rig.yaw = 0.5
-	rig.snap()
+	# Manche Szenen beginnen eine eigene Partie.
+	_main.view.camera_rig.snap()
 	await _frames(5)
 	for i: int in 30:
 		_main.view.textures.animate(0.1)
@@ -136,6 +148,47 @@ func _scene(scene: String) -> void:
 
 func _hq_flag() -> int:
 	return _main.view.sim.map.grid.neighbor(_main.view.sim.map.starts[0], HexGrid.Dir.SE)
+
+
+## Inselkarte mit Hafen, Werft und zwei Schiffen.
+func _port(scene: String) -> void:
+	var folks: Array[StringName] = [&"nebelfjord" if scene == "see" else &"sonnenau" if scene == "expedition" else &"eichmark", &"eichmark"]
+	_main.start_new_game(7, 96, 2, -1, folks, WorldMap.Landscape.ISLANDS)
+	var sim: GameSim = _main.view.sim
+	var rig: CameraRig = _main.view.camera_rig
+	rig.edge_scrolling = false
+	if scene == "inseln":
+		_main.view.set_reveal_all(true)
+		rig.distance = 80.0
+		return
+	_fill_store()
+	var harbor: Building = SettlementBuilder.add(sim, 0, &"hafen")
+	SettlementBuilder.add(sim, 0, &"werft")
+	SettlementBuilder.add(sim, 0, &"holzfaeller")
+	for i: int in 5200:
+		sim.step()
+	_main.view.give_order(SimCommand.Kind.EXPLORE_SEA, harbor.node)
+	sim.shipping.add_ship(0, sim.shipping.routes.anchor_of(harbor.node))
+	for i: int in 4000:
+		sim.step()
+	rig.target = _main.view.space.node_position(harbor.node)
+	rig.distance = 20.0
+	var sites: PackedInt32Array = sim.shipping.landing_sites(0)
+	if scene == "expedition":
+		_main.view.select_tool(GameView.Tool.EXPEDITION)
+		rig.distance = 60.0
+		return
+	_main.view.give_order(SimCommand.Kind.SETTLE, sites[0])
+	_main.view.select_house(harbor.id)
+	for i: int in 6000:
+		sim.step()
+		for ship: Ship in sim.shipping.ships.values():
+			if scene == "hafen" and ship.moving.size() >= 2 and ship.cargo.size() >= 4:
+				return
+			if scene == "see" and ship.is_sailing() and ship.at >= 6 and not ship.is_empty():
+				rig.target = _main.view.space.node_position(ship.node())
+				rig.distance = 14.0
+				return
 
 
 ## Die ersten Betriebe, mit Straßen am Hauptquartier, einige Zeit alt.

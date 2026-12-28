@@ -10,6 +10,7 @@ const MAX_RECONNECTS: int = 5
 const FIGHT_TURN: int = 3
 const TIDY_TURN: int = 5
 const SHORTCUT_TURN: int = 7
+const SEA_TURN: int = 10
 ## Sucht so oft nach Erz, solange für etwas Knappes keine Ader bekannt ist.
 const SCOUT_TURN: int = 4
 ## Eine Abkürzung lohnt, wenn der Weg im Netz so viel länger ist als der direkte.
@@ -34,6 +35,9 @@ var _rules: AiRules
 var _people: GameData.PeopleDef
 var _plan: AiRules.Plan
 var _sites: AiSites
+var _sea: AiSea
+## Ausbauplan, passend zur Landschaft.
+var _steps: Array[StringName]
 var _rng: SimRng
 var _born: int = 0
 var _turn: int = 0
@@ -61,6 +65,8 @@ func _init(sim: GameSim, for_player: int, at_level: int) -> void:
 	_people = _houses.people_of(player)
 	_plan = _rules.plans[_people.id]
 	_sites = AiSites.new(sim, player)
+	_sea = AiSea.new(sim, player)
+	_steps = _plan.island_steps if _sea.is_needed() else _plan.steps
 	_rng = SimRng.new(SimRng.hash3(sim.map_seed, 211, player))
 	_born = sim.tick
 
@@ -84,6 +90,8 @@ func step() -> void:
 		return
 	if _turn % SCOUT_TURN == 0 and _lacks_vein() and _prospect():
 		return
+	if _turn % SEA_TURN == 0 and _sea.is_needed() and _sea.step(_sites.own_houses().size(), _can_settle()):
+		return
 	if _turn % SHORTCUT_TURN == 0 and _build_shortcut():
 		return
 	_build()
@@ -96,6 +104,7 @@ func _set_up() -> void:
 		_sim.queue(SimCommand.setting(K.SET_TOOL_TARGET, player, id, _plan.tool_targets[id]))
 	for id: StringName in _plan.shares:
 		_sim.queue(SimCommand.setting(K.SET_SHARE, player, id, _plan.shares[id]))
+	_sim.queue(SimCommand.setting(K.SET_SHIPS, player, &"", _rules.island_ships if _sea.is_needed() else 0))
 	_sim.queue(SimCommand.setting(K.SET_MILITARY, player, &"border", CAUTIOUS_LEVEL))
 	_sim.queue(SimCommand.setting(K.SET_MILITARY, player, &"reserve", _rules.reserve))
 
@@ -130,7 +139,7 @@ func _build() -> void:
 	var wishes: Array[StringName] = _wishes(counts, stock.get(&"steine", 0))
 	# Ohne Holz und Bretter kommt nichts anderes voran, auch kein Militärposten.
 	var core: Array[StringName] = []
-	_collect(_plan.steps.slice(0, _plan.core_steps), counts, {}, core)
+	_collect(_steps.slice(0, _plan.core_steps), counts, {}, core)
 	var idle: int = _spare_soldiers() - unmanned
 	if not core.is_empty():
 		wishes = core
@@ -140,6 +149,8 @@ func _build() -> void:
 	for id: StringName in wishes:
 		var def: GameData.BuildingDef = _people.buildings[id]
 		var reserve: int = 0 if core.has(id) else _rules.board_reserve
+		if _sea.goal != HexGrid.NONE and not core.has(id):
+			reserve += _expedition_needs(_data.ware_index(&"bretter"))
 		if stock[&"bretter"] < def.cost.get(&"bretter", 0) + reserve:
 			return
 		if not AiSites.affords(def, stock):
@@ -152,6 +163,19 @@ func _build() -> void:
 		if def.work != null and def.work.deposit != 0:
 			_prospect()
 		return
+
+
+## Eine Expedition soll den Ausbau daheim nicht lähmen.
+func _can_settle() -> bool:
+	for type: int in _data.wares.size():
+		var count: int = _expedition_needs(type)
+		if count > 0 and _houses.stored(player, type) < count + (_rules.board_reserve if _data.wares[type].id == &"bretter" else 0):
+			return false
+	return _houses.free_settlers(player) >= _data.settle_people + _rules.min_settlers
+
+
+func _expedition_needs(type: int) -> int:
+	return _sim.shipping.harbor_type(player).cost.get(_data.wares[type].id, 0) + _data.settle_wares[type]
 
 
 func _open_cost(building: Building, cost: Dictionary[StringName, int], id: StringName) -> int:
@@ -174,7 +198,7 @@ func _wishes(counts: Dictionary[StringName, int], stones: int) -> Array[StringNa
 			if _is_possible(id):
 				result.append(id)
 	var needed: Dictionary[StringName, int] = {}
-	_collect(_plan.steps, counts, needed, result)
+	_collect(_steps, counts, needed, result)
 	for round_number: int in _rules.max_rounds:
 		if not result.is_empty():
 			break
@@ -275,6 +299,8 @@ func _lay_road(path: PackedInt32Array) -> void:
 func _reconnect() -> bool:
 	for building: Building in _sites.own_houses():
 		var flag: int = _houses.flag_of(building)
+		if building.holds_land and _houses.def_of(building).size == BuildRules.BuildClass.HARBOR:
+			continue # Den Hafen einer Expedition versorgt das Schiff.
 		if _sites.is_connected_flag(flag):
 			_failures.erase(building.id)
 			continue
@@ -381,7 +407,7 @@ func _fight() -> bool:
 		if margin >= 0:
 			promising.append(Vector2i(-margin, target.id))
 	if promising.is_empty():
-		return false
+		return _sea.is_needed() and _fight_by_sea()
 	promising.sort()
 	# Wege zu prüfen dauert: je Denkschritt nur das beste Ziel und reihum ein weiteres.
 	var other: int = _turn / FIGHT_TURN % promising.size()
@@ -391,17 +417,30 @@ func _fight() -> bool:
 		if count > 0 and count >= _needed_against(target):
 			_attack(target, count)
 			return true
-	return false
+	return _sea.is_needed() and _fight_by_sea()
 
 
-func _attack(target: Building, count: int) -> void:
+## Prüft je Denkschritt ein bekanntes Ziel; einen Landeplatz zu suchen dauert.
+func _fight_by_sea() -> bool:
+	var targets: Array[Building] = _sites.known_enemies()
+	if targets.is_empty() or _sim.shipping.count_ships(player) == 0:
+		return false
+	var target: Building = targets[_turn / FIGHT_TURN % targets.size()]
+	var count: int = _sim.shipping.available_by_sea(player, target)
+	if count == 0 or count < _needed_against(target):
+		return false
+	_attack(target, count, K.RAID)
+	return true
+
+
+func _attack(target: Building, count: int, order: int = K.ATTACK) -> void:
 	_raid = PackedInt32Array([target.id, target.node, target.player, _sim.military.fallen[target.player], _sim.tick, count])
-	_sim.queue(SimCommand.at_house(K.ATTACK, player, target.node, count))
+	_sim.queue(SimCommand.at_house(order, player, target.node, count))
 
 
 func _is_raid_running() -> bool:
 	# Der Befehl wirkt erst im nächsten Takt.
-	if _sim.tick <= _raid[4] + 1:
+	if _sim.tick <= _raid[4] + 1 or _sea.is_raiding():
 		return true
 	for settler: Settler in _sim.economy.settlers.values():
 		if settler.player == player and settler.job == Settler.Job.SOLDIER and settler.target == _raid[0] and settler.task != Settler.Task.TRAVEL:
@@ -448,7 +487,7 @@ func _needed_against(target: Building) -> int:
 
 
 func to_array() -> Array:
-	return [player, level, _rng.state, _born, _turn, _waiting, _failures, _guesses, _raid, _last_fight, _scout_flag]
+	return [player, level, _rng.state, _born, _turn, _waiting, _failures, _guesses, _raid, _last_fight, _scout_flag, _sea.goal]
 
 
 ## Zustand eines Gegners, der erst jetzt in die Partie einsteigt.
@@ -467,4 +506,5 @@ static func from_array(sim: GameSim, source: Array) -> AiPlayer:
 	brain._raid = source[8]
 	brain._last_fight = source[9]
 	brain._scout_flag = source[10]
+	brain._sea.goal = source[11]
 	return brain

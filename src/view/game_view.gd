@@ -3,7 +3,7 @@ extends Node3D
 ## Verbindet Simulation und Darstellung: verteilt Änderungen an die Ansichten
 ## und übersetzt Mauseingaben in Befehle. Ändert die Simulation nie direkt.
 
-enum Tool { NONE, FLAG, BUILDING, DEMOLISH, ROAD, GEOLOGIST }
+enum Tool { NONE, FLAG, BUILDING, DEMOLISH, ROAD, GEOLOGIST, EXPEDITION }
 
 signal build_mode_changed(active: bool)
 signal tool_changed
@@ -131,6 +131,7 @@ func select_tool(new_tool: int, building: StringName = &"") -> void:
 	if tool == Tool.BUILDING:
 		wanted = people().buildings[building].size
 	_overlay.set_wanted_size(wanted)
+	_preview.show_sites(sim.shipping.landing_sites(PLAYER) if tool == Tool.EXPEDITION else PackedInt32Array())
 	_update_target()
 	tool_changed.emit()
 
@@ -264,7 +265,7 @@ func _update_target() -> void:
 	elif tool == Tool.FLAG:
 		_preview.show_flag(target_node, allowed)
 	else:
-		var def: GameData.BuildingDef = people().buildings[selected_building]
+		var def: GameData.BuildingDef = sim.shipping.harbor_type(PLAYER) if tool == Tool.EXPEDITION else people().buildings[selected_building]
 		_preview.show_building(target_node, AssetLibrary.house_key(def, people().id), sim.rules.footprint(target_node, def.size), allowed)
 
 
@@ -309,6 +310,8 @@ func _check(node: int) -> int:
 	if tool == Tool.GEOLOGIST:
 		var is_flag: bool = sim.map.object_kind[node] == WorldMap.Obj.FLAG and sim.map.owner[node] == PLAYER
 		return BuildRules.Reason.OK if is_flag else BuildRules.Reason.NEEDS_FLAG
+	if tool == Tool.EXPEDITION:
+		return sim.shipping.check_landing(PLAYER, node)
 	if tool == Tool.FLAG:
 		return sim.rules.check_flag(node, PLAYER)
 	return sim.check_placement(node, PLAYER, selected_building)
@@ -375,6 +378,10 @@ func _use_tool(shift: bool) -> void:
 		Tool.GEOLOGIST:
 			if target_reason == BuildRules.Reason.OK:
 				give_order(SimCommand.Kind.SEND_GEOLOGIST, target_node)
+		Tool.EXPEDITION:
+			give_order(SimCommand.Kind.SETTLE, target_node)
+			if target_reason == BuildRules.Reason.OK:
+				select_tool(Tool.NONE)
 		Tool.ROAD:
 			_use_road(shift)
 		Tool.NONE:

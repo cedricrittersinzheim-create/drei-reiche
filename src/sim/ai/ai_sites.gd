@@ -126,6 +126,8 @@ func _open_sites(def: GameData.BuildingDef) -> PackedInt32Array:
 				for node: int in _grid.nodes_in_radius(sign.node, 1):
 					vein[node] = true
 	for node: int in land():
+		if def.coast and _sim.shipping.routes.anchor_of(node) == HexGrid.NONE:
+			continue
 		if BuildRules.class_allows(_sim.rules.classes[node], def.size) and (def.size != BuildRules.BuildClass.MINE or vein.has(node)):
 			found.append(node)
 	return found
@@ -337,20 +339,37 @@ func _first_reachable(id: StringName, ranked: Array[Vector2i]) -> Plan:
 
 
 func is_connected_flag(node: int) -> bool:
-	var center: int = hub()
-	return center != HexGrid.NONE and _sim.transport.network.flags.has(node) and _sim.transport.network.ticks_between(node, center) >= 0
+	return _sim.transport.network.flags.has(node) and _supply_ticks(node, supply_flags()) >= 0
 
 
-## Alle Flaggen mit Verbindung zum Hauptlager und die Gehzeit dorthin.
+## Von hier kommt Nachschub: Hauptlager und Häfen, auch auf anderen Inseln.
+func supply_flags() -> PackedInt32Array:
+	var result: PackedInt32Array = PackedInt32Array()
+	if hub() != HexGrid.NONE:
+		result.append(hub())
+	for harbor: Building in _houses.harbors(player):
+		if _houses.flag_of(harbor) not in result:
+			result.append(_houses.flag_of(harbor))
+	return result
+
+
+func _supply_ticks(node: int, sources: PackedInt32Array) -> int:
+	var least: int = -1
+	for source: int in sources:
+		var ticks: int = _sim.transport.network.ticks_between(node, source)
+		if ticks >= 0 and (least < 0 or ticks < least):
+			least = ticks
+	return least
+
+
+## Alle Flaggen mit Nachschub und die Gehzeit zu dessen nächster Quelle.
 func network_flags() -> Dictionary[int, int]:
-	var center: int = hub()
+	var sources: PackedInt32Array = supply_flags()
 	var result: Dictionary[int, int] = {}
-	if center == HexGrid.NONE:
-		return result
 	var network: RoadNetwork = _sim.transport.network
 	for flag: RoadFlag in network.flags.values():
 		if flag.player == player:
-			var ticks: int = network.ticks_between(flag.node, center)
+			var ticks: int = _supply_ticks(flag.node, sources)
 			if ticks >= 0:
 				result[flag.node] = ticks
 	return result

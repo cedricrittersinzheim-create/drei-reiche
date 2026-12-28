@@ -36,6 +36,12 @@
   "military_base": 2,
   "houses_per_post": 2,
   "idle_soldiers": 3,
+  "island_extra": ["hafen", "werft"],
+  "island_after": 9,
+  "island_ships": 3,
+  "max_colonies": 3,
+  "colony_houses": 24,
+  "min_colony_land": 45,
   "peoples": {
     "nebelfjord": {
       "plan": [

@@ -12,6 +12,8 @@ var _house: MeshInstance3D
 var _flag: MeshInstance3D
 var _road: MultiMeshInstance3D
 var _rings: Array[MeshInstance3D] = []
+## Bauplätze für Expeditionen, die das Bauraster nicht zeigt.
+var _sites: MultiMeshInstance3D
 
 
 func setup(space: MapSpace, library: AssetLibrary) -> void:
@@ -39,6 +41,17 @@ func setup(space: MapSpace, library: AssetLibrary) -> void:
 	_road.material_override = _material
 	_road.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_road)
+	_sites = MultiMeshInstance3D.new()
+	_sites.multimesh = MultiMesh.new()
+	_sites.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	_sites.multimesh.use_colors = true
+	_sites.multimesh.mesh = ring
+	var marked: ShaderMaterial = _material.duplicate()
+	marked.set_shader_parameter("tint", GOOD)
+	_sites.material_override = marked
+	_sites.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_sites.top_level = true
+	add_child(_sites)
 	hide_preview()
 
 
@@ -53,6 +66,14 @@ func _instance(mesh: Mesh) -> MeshInstance3D:
 
 func hide_preview() -> void:
 	visible = false
+
+
+## Kennzeichnet mögliche Landeplätze; leer blendet sie aus.
+func show_sites(nodes: PackedInt32Array) -> void:
+	_sites.multimesh.instance_count = nodes.size()
+	for i: int in nodes.size():
+		_sites.multimesh.set_instance_transform(i, Transform3D(Basis.IDENTITY, _space.node_position(nodes[i]) + Vector3(0.0, 0.1, 0.0)))
+		_sites.multimesh.set_instance_color(i, Color.WHITE)
 
 
 func show_flag(node: int, allowed: bool) -> void:

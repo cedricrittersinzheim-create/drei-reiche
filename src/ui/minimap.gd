@@ -80,6 +80,12 @@ func _draw() -> void:
 		var point: Vector2 = center + (corner * reach).rotated(-rig.yaw)
 		corners.append(point.clamp(Vector2.ZERO, size))
 	draw_polyline(corners, UiTheme.PAPER, 2.0)
+	for ship: Ship in _view.sim.shipping.ships.values():
+		if ship.player == GameView.PLAYER or _view.sees(ship.node()):
+			var place: Vector3 = _view.space.node_position(ship.node())
+			var dot: Vector2 = Vector2(place.x, place.z) / extent * size
+			draw_circle(dot, 3.5, UiTheme.PAPER)
+			draw_circle(dot, 2.5, _visuals.player_colors[ship.player])
 	draw_rect(Rect2(Vector2.ZERO, size), Color("7a5a36"), false, 2.0)
 
 

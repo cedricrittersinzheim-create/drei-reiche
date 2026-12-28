@@ -781,6 +781,10 @@ func _parse_ai(source: Dictionary) -> void:
 	ai.military_base = _integer(source, "military_base", "ai", 0, 100)
 	ai.houses_per_post = _integer(source, "houses_per_post", "ai", 1, 100)
 	ai.idle_soldiers = _integer(source, "idle_soldiers", "ai", 0, 10000)
+	ai.island_ships = _integer(source, "island_ships", "ai", 1, max_ships)
+	ai.max_colonies = _integer(source, "max_colonies", "ai", 0, 100)
+	ai.colony_houses = _integer(source, "colony_houses", "ai", 0, 1000)
+	ai.min_colony_land = _integer(source, "min_colony_land", "ai", 1, 1000)
 	var special: Dictionary = _entry(source.get("peoples"), "ai.peoples")
 	for people_def: PeopleDef in peoples:
 		_parse_ai_plan(people_def, source, special.get(String(people_def.id), {}))
@@ -804,6 +808,8 @@ func _parse_ai_plan(people_def: PeopleDef, common: Dictionary, special: Dictiona
 	plan.steps = _building_list(people_def, merged, "plan", path)
 	plan.repeat = _building_list(people_def, merged, "repeat", path)
 	plan.core_steps = _integer(merged, "core_steps", path, 0, maxi(0, plan.steps.size()))
+	var after: int = _integer(merged, "island_after", path, plan.core_steps, maxi(plan.core_steps, plan.steps.size()))
+	plan.island_steps = plan.steps.slice(0, after) + _building_list(people_def, merged, "island_extra", path) + plan.steps.slice(after)
 	var shares: Dictionary = _entry(merged.get("shares"), path + ".shares")
 	for key: String in shares:
 		var parts: PackedStringArray = key.split(":")

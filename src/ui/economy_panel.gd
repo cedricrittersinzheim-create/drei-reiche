@@ -24,7 +24,7 @@ func setup(view: GameView) -> void:
 	transport.setup(view)
 	_add_page(column, "Transport", transport)
 	_add_page(column, "Verteilung", _list("Anteil je Betrieb an einer knappen Ware, 0 = keine Lieferung. Baustellen gehen immer vor.", _shares()))
-	_add_page(column, "Werkzeuge", _list("So viele Werkzeuge hält der Schlosser vorrätig. Was ein Betrieb gerade braucht, fertigt er ohnehin zuerst.", _tools()))
+	_add_page(column, "Werkzeuge", _list("So viele Werkzeuge hält der Schlosser vorrätig. Was ein Betrieb gerade braucht, fertigt er ohnehin zuerst. Die Werft baut so viele Schiffe.", _tools()))
 	_add_page(column, "Vorräte", _list("Ab diesem Bestand im Lager pausieren die Betriebe, die diese Ware herstellen.", _limits()))
 	_add_page(column, "Militär", _list("Besatzung: 0 = ein Mann, %d = volles Haus. Die Grenze ist überall, wo ein gegnerisches Militärgebäude in Angriffsweite liegt. Soldat wird, wer im Hauptquartier %s vorfindet; so viele freie Siedler bleiben davon verschont." % [view.sim.data.max_level, _recruit_text()], _military()))
 	_show(0)
@@ -103,6 +103,13 @@ func _tools() -> Array[SettingsList.Entry]:
 			var entry: SettingsList.Entry = _entry(SimCommand.Kind.SET_TOOL_TARGET, data.wares[type].id, data.wares[type].name, type, data.max_tool_target)
 			entry.read = func() -> int: return _settings().tool_targets[type]
 			result.append(entry)
+	var ships: SettingsList.Entry = SettingsList.Entry.new()
+	ships.command = SimCommand.Kind.SET_SHIPS
+	ships.label = "Schiffe"
+	ships.highest = data.max_ships
+	ships.read = func() -> int: return _settings().ships
+	ships.stock = func() -> String: return "%d auf See " % _view.sim.shipping.count_ships(GameView.PLAYER)
+	result.append(ships)
 	return result
 
 

@@ -474,6 +474,58 @@ func test_attack_with_the_mouse_until_victory() -> void:
 	await _close()
 
 
+## Hafen anklicken, Expedition mit Platzwahl auf der Karte, Absage und Erkundung.
+func test_harbor_panel_and_expedition() -> void:
+	await _open()
+	_main.start_new_game(7, 96, 2, -1, [&"nebelfjord", &"eichmark"] as Array[StringName], WorldMap.Landscape.ISLANDS)
+	await _frames(3)
+	var view: GameView = _main.view
+	var sim: GameSim = view.sim
+	var harbor: Building = SettlementBuilder.add(sim, 0, &"hafen", true)
+	var ship: Ship = sim.shipping.add_ship(0, sim.shipping.routes.anchor_of(harbor.node))
+	sim.vision[0].explored.fill(1)
+	sim.vision[0].changed.assign({0: true})
+	view.camera_rig.look_at_point(view.space.node_position(harbor.node))
+	view.camera_rig.snap()
+	await _frames(3)
+	check(view._traffic.drawn("ship_rest") == 1 and view._traffic.drawn("pier") > 0, "Schiff und Steg sind zu sehen")
+	await _click(harbor.node, MOUSE_BUTTON_LEFT)
+	var panel: HousePanel = _main.find_children("*", "HousePanel", true, false)[0]
+	check(panel._settle.visible and panel._explore.visible and not panel._cancel.visible, "Fahrten stehen zur Wahl")
+	panel._settle.pressed.emit()
+	await _frames(2)
+	check_eq(view.tool, GameView.Tool.EXPEDITION, "Platzwahl auf der Karte")
+	var sites: PackedInt32Array = sim.shipping.landing_sites(0)
+	check_eq(view._preview._sites.multimesh.instance_count, sites.size(), "Alle freien Hafenplätze sind markiert")
+	view.camera_rig.look_at_point(view.space.node_position(sites[0]))
+	view.camera_rig.snap()
+	await _click(sites[0], MOUSE_BUTTON_LEFT)
+	await _ticks(2)
+	check_eq(sim.shipping.voyages.size(), 1, "Die Expedition wird vorbereitet")
+	check_eq(view.tool, GameView.Tool.NONE, "Werkzeug abgelegt")
+	check_eq(view._preview._sites.multimesh.instance_count, 0, "Markierungen weg")
+	view.select_house(harbor.id)
+	check(panel._cancel.visible and panel._status.text.contains("Expedition"), "Das Fenster zeigt die Vorbereitung")
+	panel._cancel.pressed.emit()
+	await _ticks(2)
+	check(sim.shipping.voyages.is_empty(), "Abgesagt")
+	for node: int in sim.map.grid.count:
+		sim.vision[0].explored[node] = 1 if sim.vision[0].sees(node) else 0
+	panel.refresh()
+	panel._explore.pressed.emit()
+	await _ticks(2)
+	for i: int in 200:
+		sim.step()
+		if ship.is_sailing():
+			break
+	check(ship.is_sailing(), "Das Schiff läuft aus")
+	view.camera_rig.look_at_point(view.space.node_position(ship.node()))
+	view.camera_rig.snap()
+	await _frames(3)
+	check_eq(view._traffic.drawn("ship_sail"), 1, "Unter Segeln")
+	await _close()
+
+
 ## Was außer Sicht gerät, bleibt so stehen, wie es zuletzt zu sehen war.
 func test_fog_shows_remembered_buildings() -> void:
 	await _open()

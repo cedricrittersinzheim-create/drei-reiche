@@ -9,6 +9,16 @@ const WARE_RADIUS: float = 0.50
 ## Entgegenkommende weichen nach rechts aus.
 const LANE: float = 0.17
 const STEP_LENGTH: float = 0.55
+## Höhe des Stegs über dem Wasser und so tief watet, wer ohne Steg landet.
+const PIER_HEIGHT: float = 0.30
+const WADING_DEPTH: float = 0.16
+## Der Steg beginnt vor der Hauswand und endet an der Bordwand.
+const PIER_START: float = 1.0
+const PIER_END: float = 0.7
+## So viele Waren sind an Deck zu sehen.
+const DECK_WARES: int = 6
+## Über so viele Kanten rundet sich der Kurs.
+const TURN: float = 0.75
 
 
 class Layer:
@@ -74,6 +84,11 @@ func refresh(fraction: float) -> void:
 	for building: Building in _transport.houses.all.values():
 		if building.phase == Building.Phase.CONSTRUCTION and _is_visible(building.node):
 			_draw_material(building)
+		if _is_visible(building.node):
+			_draw_waterfront(building)
+	for ship: Ship in _sim.shipping.ships.values():
+		if _is_visible(ship.node()):
+			_draw_ship(ship, fraction)
 	for key: String in _layers:
 		_write(_layers[key])
 
@@ -136,7 +151,7 @@ func _walk_pose(from: int, to: int, t: float) -> Transform3D:
 	along = along.normalized()
 	var stride: float = sin(t * MapSpace.EDGE / STEP_LENGTH * PI)
 	var place: Vector3 = _space.edge_point(from, to, t) + Vector3(-along.z, 0.0, along.x) * LANE
-	place.y += absf(stride) * 0.045
+	place.y = maxf(place.y, _space.sea_y - WADING_DEPTH) + absf(stride) * 0.045
 	return Transform3D(Basis(Vector3.UP, atan2(along.x, along.z)) * Basis(Vector3.BACK, stride * 0.07), place)
 
 
@@ -233,6 +248,93 @@ func _figure(settler: Settler) -> String:
 			if settler.house != 0:
 				return "person_%s" % _transport.houses.def_of(_transport.houses.all[settler.house]).work.action
 	return "carrier"
+
+
+## Steg am Hafen, Rohbau an der Werft.
+func _draw_waterfront(building: Building) -> void:
+	var def: GameData.BuildingDef = _transport.houses.def_of(building)
+	var is_harbor: bool = def.size == BuildRules.BuildClass.HARBOR
+	if not is_harbor and not def.coast:
+		return
+	var anchor: int = _sim.shipping.routes.anchor_of(building.node)
+	if anchor == HexGrid.NONE:
+		return
+	var from: Vector3 = _space.node_position(building.node)
+	var to: Vector3 = _space.node_position(anchor)
+	var along: Vector3 = Vector3(to.x - from.x, 0.0, to.z - from.z)
+	var length: float = along.length()
+	along /= length
+	var facing: Basis = Basis(Vector3.UP, atan2(along.x, along.z))
+	var style: StringName = _transport.houses.peoples[building.player]
+	if is_harbor and building.phase != Building.Phase.LEVELING:
+		var pieces: int = maxi(1, roundi(length - PIER_START - PIER_END))
+		for i: int in pieces:
+			var place: Vector3 = _pier_point(from + along * (PIER_START + i + 0.5))
+			_draw(AssetLibrary.styled("pier", style), Transform3D(facing, place), Color.WHITE)
+	elif def.coast and building.cycles > 0:
+		var place: Vector3 = _pier_point(from + along * maxf(length * 0.5, 2.2))
+		var stage: int = 1 + building.cycles * 3 / def.work.ship_parts
+		_draw(AssetLibrary.styled("hull_%d" % mini(stage, 3), style), Transform3D(facing, place + Vector3(0.0, 0.25, 0.0)), _visuals.player_colors[building.player])
+
+
+func _pier_point(place: Vector3) -> Vector3:
+	place.y = maxf(_space.height_at(place.x, place.z) + 0.06, _space.sea_y + PIER_HEIGHT)
+	return place
+
+
+func _draw_ship(ship: Ship, fraction: float) -> void:
+	var at: float = ship.at + ((ship.progress + fraction) / _sim.data.ship_step if ship.is_sailing() else 0.0)
+	var place: Vector3 = (_course_point(ship, at - TURN) + _course_point(ship, at) + _course_point(ship, at + TURN)) / 3.0
+	var along: Vector3 = _course_point(ship, at + TURN * 1.6) - _course_point(ship, at - TURN * 1.6)
+	var yaw: float = atan2(along.x, along.z) if along.length_squared() > 0.01 else 0.8
+	# Schiffe am selben Ankerplatz liegen nebeneinander.
+	place += Vector3((ship.id % 3 - 1) * 0.55, 0.0, (ship.id / 3 % 3 - 1) * 0.55)
+	var time: float = (_sim.tick + fraction) * 0.09 + ship.id * 2.0
+	place.y = _space.sea_y + 0.03 * sin(time)
+	var pose: Transform3D = Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.BACK, sin(time * 0.8) * 0.035), place)
+	var color: Color = _visuals.player_colors[ship.player]
+	var style: StringName = _transport.houses.peoples[ship.player]
+	_draw(AssetLibrary.styled("ship_sail" if ship.is_sailing() else "ship_rest", style), pose, color)
+	for i: int in mini(ship.cargo.size(), DECK_WARES):
+		var spot: Vector3 = Vector3(0.18 if i % 2 == 0 else -0.18, 0.53, 0.95 - 0.36 * (i / 2))
+		_draw_unit(ship, ship.cargo[i].x, pose * Transform3D(Basis.IDENTITY, spot), false)
+	if not ship.moving.is_empty() and _transport.houses.all.has(ship.harbor):
+		_draw_gangway(ship, _transport.houses.all[ship.harbor].node, fraction)
+
+
+func _course_point(ship: Ship, at: float) -> Vector3:
+	at = clampf(at, 0.0, ship.course.size() - 1.0)
+	var index: int = mini(int(at), ship.course.size() - 1)
+	var from: Vector3 = _space.node_position(ship.course[index])
+	return from.lerp(_space.node_position(ship.course[mini(index + 1, ship.course.size() - 1)]), at - index)
+
+
+func _draw_gangway(ship: Ship, house: int, fraction: float) -> void:
+	var on_land: Vector3 = _space.node_position(house)
+	var on_ship: Vector3 = _space.node_position(ship.node())
+	var ticks: int = _sim.shipping.gangway_ticks(house, ship.node())
+	var boards: bool = ship.task == Ship.Task.LOAD
+	for unit: Vector3i in ship.moving:
+		var t: float = minf((unit.z + fraction) / ticks, 1.0)
+		var along: Vector3 = on_ship - on_land if boards else on_land - on_ship
+		along.y = 0.0
+		var place: Vector3 = _pier_point(on_land.lerp(on_ship, t if boards else 1.0 - t))
+		place.y += absf(sin(t * along.length() / STEP_LENGTH * PI)) * 0.045
+		_draw_unit(ship, unit.x, Transform3D(Basis(Vector3.UP, atan2(along.x, along.z)), place), true)
+
+
+## Eine Einheit Fracht; an Land trägt ein Matrose die Waren.
+func _draw_unit(ship: Ship, kind: int, pose: Transform3D, carried: bool) -> void:
+	var color: Color = _visuals.player_colors[ship.player]
+	var style: StringName = _transport.houses.peoples[ship.player]
+	if kind == Ship.ANIMAL:
+		_draw("donkey", pose, color)
+	elif Ship.is_soldier(kind):
+		_draw(AssetLibrary.styled("person_soldier_%d" % Ship.rank_of(kind), style), pose, color)
+	elif kind == Ship.PERSON or carried:
+		_draw(AssetLibrary.styled("carrier", style), pose, color)
+	if kind >= 0:
+		_draw(_ware_keys[kind], pose * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.43, 0.22) if carried else Vector3.ZERO), Color.WHITE)
 
 
 ## Angelieferte Waren liegen sichtbar neben dem Rohbau.

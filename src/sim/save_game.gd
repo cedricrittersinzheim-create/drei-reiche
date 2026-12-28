@@ -115,6 +115,8 @@ static func _upgrade_to_7(game_data: GameData, state: Dictionary) -> void:
 		house.append([])
 	for settler: Array in state["economy"]["settlers"]:
 		settler.append(0)
+	for brain: Array in state["ai"]:
+		brain.append(HexGrid.NONE)
 	state["shipping"] = {"ships": [], "voyages": [], "next_ship_id": 1, "next_voyage_id": 1}
 
 

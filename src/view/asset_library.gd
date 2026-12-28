@@ -179,12 +179,12 @@ func _placeholder(key: String, style: StringName = &"") -> Mesh:
 		"ghost_5":
 			_mine(builder)
 		"ghost_6":
-			_harbor(builder)
+			ShipModels.build("house_hafen", builder, self)
 		"frame_2_1", "frame_2_2", "frame_2_3", "frame_3_1", "frame_3_2", "frame_3_3", "frame_4_1", "frame_4_2", "frame_4_3", \
 		"frame_5_1", "frame_5_2", "frame_5_3", "frame_6_1", "frame_6_2", "frame_6_3":
 			_frame(builder, FRAME_SIZE[int(key[6])], int(key[8]))
 		_:
-			if not IndustryModels.build(key, builder, self) and not MilitaryModels.build(key, builder, self):
+			if not ShipModels.build(key, builder, self) and not IndustryModels.build(key, builder, self) and not MilitaryModels.build(key, builder, self):
 				push_error("Unbekannte Modellkennung: " + key)
 	return builder.build()
 
@@ -612,11 +612,3 @@ func _mine(b: MeshBuilder) -> void:
 	b.box(Vector3(0.0, 0.95, 0.5), Vector3(1.05, 0.15, 0.2), WOOD_LIGHT)
 	b.box(Vector3(0.0, 0.42, 0.44), Vector3(0.62, 0.86, 0.06), Color(0.07, 0.06, 0.06, 0.0))
 	b.roof(Vector3(0.0, 1.03, 0.42), Vector3(1.3, 0.35, 0.75), WOOD_LIGHT, WOOD)
-
-
-func _harbor(b: MeshBuilder) -> void:
-	_house(b, Vector3(2.3, 1.15, 1.5), 1.0, ROOF, false)
-	b.box(Vector3(-1.45, 1.35, 0.55), Vector3(0.14, 2.7, 0.14), WOOD)
-	b.box(Vector3(-1.45, 2.6, 1.05), Vector3(0.12, 0.12, 1.5), WOOD_LIGHT)
-	b.box(Vector3(-1.45, 2.05, 1.7), Vector3(0.03, 1.05, 0.03), Color(0.85, 0.78, 0.6, 0.0))
-	b.box(Vector3(-1.45, 1.45, 1.7), Vector3(0.34, 0.28, 0.34), WOOD_LIGHT)

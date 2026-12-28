@@ -29,6 +29,8 @@ class Plan:
 	var repeat: Array[StringName] = []
 	## Die ersten Schritte des Plans dürfen auch die letzten Bretter nehmen.
 	var core_steps: int
+	## Dasselbe für Inselkarten, mit Hafen und Werft.
+	var island_steps: Array[StringName] = []
 	var limits: Dictionary[StringName, int] = {}
 	## "ware:gebäude" -> Anteil bei knapper Ware.
 	var shares: Dictionary[StringName, int] = {}
@@ -60,3 +62,10 @@ var military_base: int
 var houses_per_post: int
 ## Mit so vielen Soldaten ohne Aufgabe entsteht auch darüber hinaus ein Posten.
 var idle_soldiers: int
+## Für die Seefahrt auf Inselkarten: Schiffe, höchstens so viele Häfen an fremden
+## Ufern, und so viel freies Land muss ein neuer Hafen mindestens bieten.
+var island_ships: int
+var max_colonies: int
+## Erst ab so vielen Gebäuden denkt die KI an Expeditionen.
+var colony_houses: int
+var min_colony_land: int

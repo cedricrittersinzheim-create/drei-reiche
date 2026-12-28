@@ -110,7 +110,7 @@ func _create_top_bar() -> void:
 	_clock.mouse_filter = Control.MOUSE_FILTER_STOP
 	row.add_child(_clock)
 	row.add_child(VSeparator.new())
-	_stock = UiTheme.label("", 15)
+	_stock = UiTheme.label("", 14)
 	_stock.tooltip_text = "Vorrat in deinen Lagern, freie Siedler und Soldaten in Gebäuden"
 	_stock.mouse_filter = Control.MOUSE_FILTER_STOP
 	row.add_child(_stock)
@@ -203,7 +203,8 @@ func _show_tab(size_class: int) -> void:
 		var title: Label = UiTheme.label(def.name)
 		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(title)
-		row.add_child(UiTheme.label(_cost_text(def), 13, UiTheme.PAPER_DIM))
+		# Drei Baustoffe brauchen mehr Platz.
+		row.add_child(UiTheme.label(_cost_text(def), 13 if def.cost.size() < 3 else 11, UiTheme.PAPER_DIM))
 		button.add_child(row)
 		_build_list.add_child(button)
 	_on_tool_changed()
@@ -253,6 +254,8 @@ func _on_tool_changed() -> void:
 				+ "\nLinksklick steckt den Bauplatz ab, Rechtsklick bricht ab. Gebaut wird, sobald eine Straße zum Lager führt."
 		GameView.Tool.GEOLOGIST:
 			_description.text = "Klicke eine Flagge nahe am Berg an. Ein Siedler mit Hammer untersucht die Umgebung und stellt Schilder auf."
+		GameView.Tool.EXPEDITION:
+			_description.text = "Ringe zeigen freie Hafenplätze an bekannten Ufern. Klicke einen an: Ein Schiff bringt Baustoffe und Siedler dorthin. Weitere Ufer findet, wer das Meer erkundet."
 		GameView.Tool.FLAG:
 			_description.text = "Flaggen brauchen mindestens zwei Kanten Abstand. Auf einer Straße teilen sie den Abschnitt: Mehr Träger, mehr Durchsatz."
 		GameView.Tool.ROAD:
@@ -484,8 +487,8 @@ func _update_tooltip() -> void:
 			_tooltip_title.text = "Geologe"
 			_tooltip_text.text = "Von hier aus den Berg untersuchen" if good else BuildRules.REASON_TEXT[_view.target_reason]
 			_tooltip_text.add_theme_color_override("font_color", UiTheme.GREEN if good else UiTheme.RED)
-		GameView.Tool.BUILDING, GameView.Tool.FLAG:
-			_tooltip_title.text = "Flagge" if _view.tool == GameView.Tool.FLAG else _view.people().buildings[_view.selected_building].name
+		GameView.Tool.BUILDING, GameView.Tool.FLAG, GameView.Tool.EXPEDITION:
+			_tooltip_title.text = _tool_name()
 			_tooltip_text.text = BuildRules.REASON_TEXT[_view.target_reason]
 			_tooltip_text.add_theme_color_override("font_color", UiTheme.GREEN if good else UiTheme.RED)
 		_:
@@ -499,6 +502,15 @@ func _update_tooltip() -> void:
 	_tooltip.reset_size()
 	var mouse: Vector2 = _root.get_local_mouse_position() + Vector2(22.0, 18.0)
 	_tooltip.position = mouse.min(_root.size - _tooltip.size - Vector2(8.0, 8.0))
+
+
+func _tool_name() -> String:
+	match _view.tool:
+		GameView.Tool.FLAG:
+			return "Flagge"
+		GameView.Tool.EXPEDITION:
+			return "Expedition"
+	return _view.people().buildings[_view.selected_building].name
 
 
 static func _describe_sign(sign: Geology.Sign) -> String:
