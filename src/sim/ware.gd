@@ -17,6 +17,8 @@ var carrier: int = 0
 var reserved: int = NOWHERE
 ## Flagge des Empfängers.
 var target: int = NOWHERE
+## Gebäude an dieser Flagge; 0 = Testabnehmer.
+var house: int = 0
 ## Seit diesem Takt gibt es keinen erreichbaren Empfänger; 0 = alles in Ordnung.
 var stranded_since: int = 0
 
@@ -28,7 +30,7 @@ func state() -> int:
 
 
 func to_array() -> Array:
-	return [id, type, player, node, carrier, reserved, target, stranded_since]
+	return [id, type, player, node, carrier, reserved, target, stranded_since, house]
 
 
 static func from_array(source: Array) -> Ware:
@@ -41,4 +43,5 @@ static func from_array(source: Array) -> Ware:
 	ware.reserved = source[5]
 	ware.target = source[6]
 	ware.stranded_since = source[7]
+	ware.house = source[8]
 	return ware

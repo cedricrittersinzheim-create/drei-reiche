@@ -13,10 +13,9 @@ static func consistency_errors(sim: GameSim) -> PackedStringArray:
 	var grid: HexGrid = sim.map.grid
 	var leaving: Dictionary[int, int] = {}
 	var incoming: Dictionary[int, int] = {}
-	var under_way: Dictionary[int, int] = {}
+	var present: Array[PackedInt32Array] = _present_wares(sim)
 	for id: int in transport.wares:
 		var ware: Ware = transport.wares[id]
-		under_way[ware.player] = under_way.get(ware.player, 0) + 1
 		if ware.node != Ware.NOWHERE:
 			if not network.flags.has(ware.node) or network.flags[ware.node].wares.count(id) != 1:
 				errors.append("Ware %d liegt nicht genau einmal an ihrer Flagge" % id)
@@ -55,8 +54,12 @@ static func consistency_errors(sim: GameSim) -> PackedStringArray:
 				errors.append("Abschnitt %d hat eine Lücke" % id)
 			if i < segment.path.size() - 1 and (sim.map.object_kind[segment.path[i]] != WorldMap.Obj.ROAD or sim.map.object_ref[segment.path[i]] != id):
 				errors.append("Abschnitt %d fehlt auf der Karte" % id)
-		if segment.carriers.is_empty() or segment.carriers.size() > 2:
+		var unmanned: bool = not transport.has_settler(segment)
+		if segment.carriers.size() > 2 or (unmanned and not transport.houses.has_storage(segment.player)):
 			errors.append("Abschnitt %d hat %d Träger" % [id, segment.carriers.size()])
+		for recruit: int in [segment.recruit, segment.animal_recruit]:
+			if recruit != 0 and (not sim.economy.settlers.has(recruit) or sim.economy.settlers[recruit].segment != id):
+				errors.append("Abschnitt %d wartet auf niemanden" % id)
 		for carrier_id: int in segment.carriers:
 			var carrier: Carrier = transport.carriers[carrier_id]
 			loads += 1 if carrier.load != 0 else 0
@@ -69,10 +72,74 @@ static func consistency_errors(sim: GameSim) -> PackedStringArray:
 	if lying + loads != transport.wares.size():
 		errors.append("Warenzahl: %d liegen, %d getragen, %d vorhanden" % [lying, loads, transport.wares.size()])
 	for player: int in sim.player_count():
-		var made: int = _sum(transport.created[player])
-		if made != _sum(transport.delivered[player]) + _sum(transport.lost[player]) + under_way.get(player, 0):
-			errors.append("Waren von Spieler %d gehen nicht auf" % player)
+		for type: int in sim.data.wares.size():
+			if transport.created[player][type] != transport.used[player][type] + transport.lost[player][type] + present[player][type]:
+				errors.append("Spieler %d: %s gehen nicht auf" % [player, sim.data.wares[type].name])
+	_check_houses(sim, errors)
 	return errors
+
+
+## Alle Waren je Spieler und Art: an Flaggen, getragen, in Gebäuden, in der Hand.
+static func _present_wares(sim: GameSim) -> Array[PackedInt32Array]:
+	var present: Array[PackedInt32Array] = []
+	for player: int in sim.player_count():
+		var none: PackedInt32Array = PackedInt32Array()
+		none.resize(sim.data.wares.size())
+		present.append(none)
+	for ware: Ware in sim.transport.wares.values():
+		present[ware.player][ware.type] += 1
+	for settler: Settler in sim.economy.settlers.values():
+		if settler.load != Settler.NOTHING:
+			present[settler.player][settler.load] += 1
+	for building: Building in sim.buildings.values():
+		for type: int in sim.data.wares.size():
+			present[building.player][type] += building.stock[type]
+		for order_entry: Vector2i in building.outbox:
+			present[building.player][order_entry.x] += 1
+	return present
+
+
+## Bestellungen, Siedler und Bestände der Gebäude.
+static func _check_houses(sim: GameSim, errors: PackedStringArray) -> void:
+	var coming: Dictionary[Vector2i, int] = {}
+	for ware: Ware in sim.transport.wares.values():
+		if ware.house != 0:
+			var key: Vector2i = Vector2i(ware.house, ware.type)
+			coming[key] = coming.get(key, 0) + 1
+	for settler: Settler in sim.economy.settlers.values():
+		if settler.load_house != 0:
+			var key: Vector2i = Vector2i(settler.load_house, settler.load)
+			coming[key] = coming.get(key, 0) + 1
+		if settler.house != 0 and (not sim.buildings.has(settler.house) or sim.buildings[settler.house].crew != settler.id):
+			errors.append("Siedler %d gehört zu keinem Gebäude" % settler.id)
+	for building: Building in sim.buildings.values():
+		for order_entry: Vector2i in building.outbox:
+			var key: Vector2i = Vector2i(order_entry.y, order_entry.x)
+			coming[key] = coming.get(key, 0) + 1
+	for building: Building in sim.buildings.values():
+		if building.crew != 0 and (not sim.economy.settlers.has(building.crew) or sim.economy.settlers[building.crew].house != building.id):
+			errors.append("Gebäude %d wartet auf niemanden" % building.id)
+		var def: GameData.BuildingDef = sim.data.buildings[building.type]
+		for type: int in sim.data.wares.size():
+			if building.coming[type] != coming.get(Vector2i(building.id, type), 0):
+				errors.append("Gebäude %d erwartet %d Waren der Art %d, unterwegs sind %d" % [
+					building.id, building.coming[type], type, coming.get(Vector2i(building.id, type), 0)])
+			if building.stock[type] < 0:
+				errors.append("Gebäude %d hat negativen Bestand" % building.id)
+			if building.phase == Building.Phase.CONSTRUCTION and building.stock[type] + building.built_in[type] + building.coming[type] > def.cost.get(sim.data.wares[type].id, 0):
+				errors.append("Baustelle %d bekommt zu viel" % building.id)
+
+
+## Alle Menschen eines Spielers: im Lager, unterwegs, im Betrieb, auf Straßen.
+static func people(sim: GameSim, player: int) -> int:
+	var total: int = sim.transport.houses.free_settlers(player)
+	for settler: Settler in sim.economy.settlers.values():
+		if settler.player == player and settler.job != Settler.Job.PACK_ANIMAL:
+			total += 1
+	for segment: RoadSegment in sim.transport.network.segments.values():
+		if segment.player == player and sim.transport.has_settler(segment):
+			total += 1
+	return total
 
 
 static func _sum(values: PackedInt32Array) -> int:

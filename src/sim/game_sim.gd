@@ -21,17 +21,19 @@ var data: GameData
 var map: WorldMap
 var rules: BuildRules
 var transport: Transport
+var economy: Economy
+var forest: Forest
 var vision: Array[Vision] = []
-var buildings: Dictionary[int, Building] = {}
+## Dasselbe Verzeichnis wie transport.houses.all.
+var buildings: Dictionary[int, Building]:
+	get:
+		return transport.houses.all
 var tick: int = 0
 var map_seed: int
-var next_building_id: int = 1
 var next_scout_id: int = SCOUT_ID_BASE
 
 var _commands: Array[SimCommand] = []
 var _events: Array[SimEvent] = []
-## Takt -> Bäume, die dann eine Stufe wachsen.
-var _growth: Dictionary[int, PackedInt32Array] = {}
 
 
 static func new_game(game_data: GameData, seed_value: int, size: int, players: int) -> GameSim:
@@ -44,12 +46,20 @@ static func new_game(game_data: GameData, seed_value: int, size: int, players: i
 		sim.vision[player].add_source(0, sim.map.starts[player], game_data.start_vision_radius)
 		for node: int in sim.map.grid.nodes_in_radius(sim.map.starts[player], game_data.start_territory_radius):
 			sim.map.set_owner(node, player)
-	for node: int in sim.map.grid.count:
-		if sim.map.object_kind[node] == WorldMap.Obj.TREE:
-			sim._schedule_growth(node)
 	sim.rules = BuildRules.new(sim.map, game_data)
-	sim.transport = Transport.new(RoadRules.new(sim.rules), players)
+	sim.start_systems(players)
+	sim.forest.schedule_all(0)
+	for player: int in players:
+		sim.economy.place_headquarters(sim.map.starts[player], player)
+	sim.rules.update()
 	return sim
+
+
+## Verkehr, Wald und Wirtschaft auf einer fertigen Karte.
+func start_systems(players: int) -> void:
+	transport = Transport.new(RoadRules.new(rules), players)
+	forest = Forest.new(map, data, map_seed)
+	economy = Economy.new(transport, forest, map_seed)
 
 
 func player_count() -> int:
@@ -69,8 +79,12 @@ func step() -> void:
 		_execute(command)
 		rules.update()
 	transport.step(tick)
+	economy.step(tick)
 	_report_losses()
-	_grow_trees()
+	for notice: Economy.Notice in economy.notices:
+		_announce(notice.player, notice.node, notice.text, notice.is_error)
+	economy.notices.clear()
+	forest.step(tick)
 	rules.update()
 
 
@@ -164,15 +178,10 @@ func _place_building(command: SimCommand) -> void:
 	if reason != BuildRules.Reason.OK:
 		_report(command, BuildRules.REASON_TEXT[reason], true)
 		return
-	var building: Building = Building.create(next_building_id, def.id, command.node, command.player)
-	next_building_id += 1
-	buildings[building.id] = building
-	var entrance: int = map.grid.neighbor(command.node, HexGrid.Dir.SE)
-	if map.object_kind[entrance] != WorldMap.Obj.FLAG:
-		transport.put_flag(entrance, command.player)
-	map.set_object(command.node, WorldMap.Obj.BUILDING, 0, building.id)
-	for part: int in rules.footprint(command.node, def.size):
-		map.set_object(part, WorldMap.Obj.BUILDING_PART, 0, building.id)
+	if def.headquarters:
+		_report(command, "Es gibt nur ein Hauptquartier", true)
+		return
+	economy.place(def.id, command.node, command.player)
 	_report(command, "%s: Bauplatz abgesteckt" % def.name, false)
 
 
@@ -180,15 +189,19 @@ func _demolish(command: SimCommand) -> void:
 	if map.owner[command.node] != command.player:
 		_report(command, BuildRules.REASON_TEXT[BuildRules.Reason.OUTSIDE_TERRITORY], true)
 		return
+	var house: int = _house_at(command.node)
+	if house != 0 and data.buildings[buildings[house].type].headquarters:
+		_report(command, "Das Hauptquartier kann nicht abgerissen werden", true)
+		return
 	match map.object_kind[command.node]:
 		WorldMap.Obj.BUILDING, WorldMap.Obj.BUILDING_PART:
-			_remove_building(map.object_ref[command.node])
-			_report(command, "Baustelle aufgehoben", false)
+			var done: bool = buildings[house].phase == Building.Phase.DONE
+			economy.remove(house)
+			_report(command, "Gebäude abgerissen" if done else "Baustelle aufgehoben", false)
 		WorldMap.Obj.FLAG:
 			# Ohne Flagge verliert ein Gebäude seinen Anschluss und fällt mit.
-			var house: int = map.grid.neighbor(command.node, HexGrid.Dir.NW)
-			if map.object_kind[house] == WorldMap.Obj.BUILDING:
-				_remove_building(map.object_ref[house])
+			if house != 0:
+				economy.remove(house)
 			transport.remove_flag(command.node)
 			_report(command, "Flagge entfernt", false)
 		WorldMap.Obj.ROAD:
@@ -198,12 +211,16 @@ func _demolish(command: SimCommand) -> void:
 			_report(command, "Hier gibt es nichts abzureißen", true)
 
 
-func _remove_building(id: int) -> void:
-	var building: Building = buildings[id]
-	buildings.erase(id)
-	map.clear_object(building.node)
-	for part: int in rules.footprint(building.node, data.buildings[building.type].size):
-		map.clear_object(part)
+## Gebäude auf dem Knoten oder an der Flagge dort; 0 = keins.
+func _house_at(node: int) -> int:
+	match map.object_kind[node]:
+		WorldMap.Obj.BUILDING, WorldMap.Obj.BUILDING_PART:
+			return map.object_ref[node]
+		WorldMap.Obj.FLAG:
+			var behind: int = map.grid.neighbor(node, HexGrid.Dir.NW)
+			if map.object_kind[behind] == WorldMap.Obj.BUILDING:
+				return map.object_ref[behind]
+	return 0
 
 
 func _report(command: SimCommand, text: String, is_error: bool) -> void:
@@ -221,41 +238,10 @@ func _announce(player: int, node: int, text: String, is_error: bool) -> void:
 		_events.pop_front()
 
 
-## Die Wartezeit hängt nur von Knoten und Takt ab, nicht von der Reihenfolge.
-func _schedule_growth(node: int) -> void:
-	if map.tree_stage(node) >= data.tree_stages - 1:
-		return
-	var spread: int = data.tree_growth_max - data.tree_growth_min + 1
-	var due: int = tick + data.tree_growth_min + SimRng.hash3(map_seed, node, tick) % spread
-	map.growth_tick[node] = due
-	_enqueue_growth(node, due)
-
-
-func _enqueue_growth(node: int, due: int) -> void:
-	if not _growth.has(due):
-		_growth[due] = PackedInt32Array()
-	_growth[due].append(node)
-
-
-func _grow_trees() -> void:
-	if not _growth.has(tick):
-		return
-	for node: int in _growth[tick]:
-		# Der Baum kann inzwischen gefällt oder ersetzt worden sein.
-		if map.object_kind[node] != WorldMap.Obj.TREE or map.growth_tick[node] != tick:
-			continue
-		map.set_object(node, WorldMap.Obj.TREE, map.object_data[node] + 16)
-		_schedule_growth(node)
-	_growth.erase(tick)
-
-
 func to_dict() -> Dictionary:
 	var vision_list: Array[Dictionary] = []
 	for entry: Vision in vision:
 		vision_list.append(entry.to_dict())
-	var building_list: Array[Array] = []
-	for building: Building in buildings.values():
-		building_list.append(building.to_array())
 	var command_list: Array[Array] = []
 	for command: SimCommand in _commands:
 		command_list.append(command.to_array())
@@ -273,11 +259,10 @@ func to_dict() -> Dictionary:
 		"owner": map.owner,
 		"starts": map.starts,
 		"vision": vision_list,
-		"buildings": building_list,
-		"next_building_id": next_building_id,
 		"next_scout_id": next_scout_id,
 		"commands": command_list,
 		"transport": transport.to_dict(),
+		"economy": economy.to_dict(),
 	}
 
 
@@ -286,7 +271,6 @@ static func from_dict(game_data: GameData, source: Dictionary) -> GameSim:
 	sim.data = game_data
 	sim.tick = source["tick"]
 	sim.map_seed = source["seed"]
-	sim.next_building_id = source["next_building_id"]
 	sim.next_scout_id = source["next_scout_id"]
 	var world: WorldMap = WorldMap.new(source["width"], source["height"])
 	world.heights = source["heights"]
@@ -300,17 +284,50 @@ static func from_dict(game_data: GameData, source: Dictionary) -> GameSim:
 	sim.map = world
 	for entry: Dictionary in source["vision"]:
 		sim.vision.append(Vision.from_dict(world.grid, entry))
-	for entry: Array in source["buildings"]:
-		var building: Building = Building.from_array(entry)
-		sim.buildings[building.id] = building
 	for entry: Array in source["commands"]:
 		sim._commands.append(SimCommand.from_array(entry))
-	for node: int in world.grid.count:
-		if world.growth_tick[node] > 0:
-			sim._enqueue_growth(node, world.growth_tick[node])
 	sim.rules = BuildRules.new(world, game_data)
 	sim.transport = Transport.from_dict(RoadRules.new(sim.rules), source["transport"])
+	sim.forest = Forest.new(world, game_data, sim.map_seed)
+	sim.forest.restore()
+	sim.economy = Economy.new(sim.transport, sim.forest, sim.map_seed)
+	sim.economy.restore(source["economy"])
 	return sim
+
+
+## Für Spielstände aus der Zeit vor dem Hauptquartier: Es entsteht auf dem
+## nächsten freien Bauplatz, sonst wird der Startplatz dafür geräumt.
+func add_missing_headquarters() -> void:
+	for player: int in player_count():
+		if transport.houses.has_storage(player):
+			continue
+		var place: int = _free_site(player)
+		if place == HexGrid.NONE:
+			place = map.starts[player]
+			for node: int in map.grid.nodes_in_radius(place, 2):
+				_clear_site(node)
+			rules.update()
+		economy.place_headquarters(place, player)
+		rules.update()
+
+
+func _free_site(player: int) -> int:
+	for radius: int in data.start_territory_radius:
+		for node: int in map.grid.ring(map.starts[player], radius):
+			if rules.check_building(node, player, BuildRules.BuildClass.LARGE) == BuildRules.Reason.OK:
+				return node
+	return HexGrid.NONE
+
+
+func _clear_site(node: int) -> void:
+	if _house_at(node) != 0:
+		economy.remove(_house_at(node))
+	match map.object_kind[node]:
+		WorldMap.Obj.FLAG:
+			transport.remove_flag(node)
+		WorldMap.Obj.ROAD:
+			transport.remove_road(map.object_ref[node])
+	map.clear_object(node)
 
 
 ## Prüfsumme über den gesamten Spielzustand.

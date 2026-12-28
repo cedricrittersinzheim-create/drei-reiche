@@ -9,7 +9,12 @@
     "mine":   {"direct": 5, "ring2": 99, "door_rise": 3}
   },
   "harbor": {"coast_radius": 3, "min_water_triangles": 120},
-  "start": {"territory_radius": 9, "vision_radius": 14},
+  "start": {
+    "territory_radius": 9, "vision_radius": 14, "settlers": 30, "pack_animals": 6,
+    "wares": {"staemme": 6, "bretter": 24, "steine": 30}
+  },
+  "construction": {"level_ticks": 30, "build_ticks": 100},
+  "population": {"min_free": 10, "arrival_ticks": 900},
   "scout_vision_radius": 7,
   "tree": {"stages": 4, "growth_ticks_min": 900, "growth_ticks_max": 1700, "species": 4},
   "rock": {"max_amount": 6},

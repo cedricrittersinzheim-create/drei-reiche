@@ -5,9 +5,23 @@ extends RefCounted
 
 const SIZES: PackedStringArray = ["small", "medium", "large", "mine", "harbor"]
 const SLOPE_KEYS: PackedStringArray = ["small", "medium", "large", "mine"]
+const ACTIONS: PackedStringArray = ["fell", "plant", "quarry", "craft"]
 const USES: PackedStringArray = ["building", "mine", "flag", "none"]
 ## Reihenfolge entspricht WorldMap.Terrain.
 const TERRAIN_IDS: PackedStringArray = ["wiese", "wald", "berg", "sand", "sumpf", "wasser", "schnee"]
+
+
+## Tätigkeit eines Betriebs. Warenarten sind Nummern, -1 = keine.
+class WorkDef:
+	extends RefCounted
+	var action: String
+	var worker: String
+	var input: int = -1
+	var input_stock: int = 0
+	var output: int = -1
+	var radius: int = 0
+	var work_ticks: int
+	var rest_ticks: int = 0
 
 
 class BuildingDef:
@@ -17,6 +31,12 @@ class BuildingDef:
 	var size: int  ## BuildRules.BuildClass
 	var cost: Dictionary[StringName, int] = {}
 	var description: String
+	## null, solange das Gebäude noch keine Aufgabe im Spiel hat.
+	var work: WorkDef = null
+	## Lagert Waren und beherbergt freie Siedler.
+	var storage: bool = false
+	## Steht von Anfang an und kann weder gebaut noch abgerissen werden.
+	var headquarters: bool = false
 
 
 class TerrainDef:
@@ -63,6 +83,15 @@ var harbor_coast_radius: int
 var harbor_min_water: int
 var start_territory_radius: int
 var start_vision_radius: int
+var start_settlers: int
+var start_pack_animals: int
+## Anfangsbestand je Warenart.
+var start_wares: PackedInt32Array = PackedInt32Array()
+var headquarters: StringName = &""
+var level_ticks: int
+var build_ticks: int
+var population_min_free: int
+var population_arrival: int
 var scout_vision_radius: int
 var tree_stages: int
 var tree_growth_min: int
@@ -93,9 +122,9 @@ static func load_default() -> GameData:
 static func from_dictionaries(terrain: Dictionary, rules: Dictionary, building_data: Dictionary, ware_data: Dictionary) -> GameData:
 	var data: GameData = GameData.new()
 	data._parse_terrains(terrain)
+	data._parse_wares(ware_data)
 	data._parse_rules(rules)
 	data._parse_buildings(building_data)
-	data._parse_wares(ware_data)
 	return data
 
 
@@ -172,6 +201,20 @@ func _parse_rules(source: Dictionary) -> void:
 	start_vision_radius = _integer(start, "vision_radius", "rules.start", 2, 40)
 	if start_vision_radius < start_territory_radius:
 		errors.append("rules.start: Sichtweite kleiner als das Startgebiet.")
+	start_settlers = _integer(start, "settlers", "rules.start", 1, 10000)
+	start_pack_animals = _integer(start, "pack_animals", "rules.start", 0, 10000)
+	var stock: Dictionary = _entry(start.get("wares"), "rules.start.wares")
+	start_wares.resize(wares.size())
+	for id: String in stock:
+		var type: int = _ware(id, id, "rules.start.wares")
+		if type >= 0:
+			start_wares[type] = _integer(stock, id, "rules.start.wares", 0, 10000)
+	var construction: Dictionary = _entry(source.get("construction"), "rules.construction")
+	level_ticks = _integer(construction, "level_ticks", "rules.construction", 1, 100000)
+	build_ticks = _integer(construction, "build_ticks", "rules.construction", 1, 100000)
+	var population: Dictionary = _entry(source.get("population"), "rules.population")
+	population_min_free = _integer(population, "min_free", "rules.population", 0, 10000)
+	population_arrival = _integer(population, "arrival_ticks", "rules.population", 1, 1000000)
 	scout_vision_radius = _integer(source, "scout_vision_radius", "rules", 1, 40)
 	var tree: Dictionary = _entry(source.get("tree"), "rules.tree")
 	tree_stages = _integer(tree, "stages", "rules.tree", 2, 8)
@@ -227,19 +270,63 @@ func _parse_buildings(source: Dictionary) -> void:
 			var amount: int = _integer(cost, ware, path + ".cost", 0, 50)
 			def.cost[StringName(ware)] = amount
 			total += amount
-		if total == 0:
+		def.storage = _flag(entry, "storage", path)
+		def.headquarters = _flag(entry, "headquarters", path)
+		if def.headquarters:
+			if not headquarters.is_empty() or not def.storage or def.size != BuildRules.BuildClass.LARGE:
+				errors.append("%s: Es muss genau ein großes Hauptquartier mit Lager geben." % path)
+			headquarters = def.id
+		if entry.has("work"):
+			def.work = _parse_work(_entry(entry["work"], path + ".work"), path + ".work")
+		if total == 0 and not def.headquarters:
 			errors.append("%s: Baukosten dürfen nicht leer sein." % path)
 		if buildings.has(def.id):
 			errors.append("%s: Kennung doppelt vergeben." % path)
 			continue
 		buildings[def.id] = def
-		building_order.append(def.id)
+		if not def.headquarters:
+			building_order.append(def.id)
+	if headquarters.is_empty():
+		errors.append("buildings: Das Hauptquartier fehlt.")
 	for size_index: int in SIZES.size():
 		var found: bool = false
 		for def: BuildingDef in buildings.values():
 			found = found or def.size == size_index + BuildRules.BuildClass.SMALL
 		if not found:
 			errors.append("buildings: Kein Gebäude der Größe '%s'." % SIZES[size_index])
+
+
+func _parse_work(source: Dictionary, path: String) -> WorkDef:
+	var work: WorkDef = WorkDef.new()
+	work.action = _text(source, "action", path)
+	work.worker = _text(source, "worker", path)
+	work.work_ticks = _integer(source, "work_ticks", path, 1, 100000)
+	if not ACTIONS.has(work.action):
+		errors.append("%s: Unbekannte Tätigkeit '%s'." % [path, work.action])
+	if work.action != "plant":
+		work.output = _ware("output", _text(source, "output", path), path)
+	if work.action == "craft":
+		work.input = _ware("input", _text(source, "input", path), path)
+		work.input_stock = _integer(source, "input_stock", path, 1, 100)
+	else:
+		work.radius = _integer(source, "radius", path, 1, 20)
+		work.rest_ticks = _integer(source, "rest_ticks", path, 1, 100000)
+	return work
+
+
+func _ware(key: String, id: String, path: String) -> int:
+	var type: int = ware_index(StringName(id))
+	if type < 0:
+		errors.append("%s.%s: Unbekannte Ware '%s'." % [path, key, id])
+	return type
+
+
+func _flag(source: Dictionary, key: String, path: String) -> bool:
+	var value: Variant = source.get(key, false)
+	if value is bool:
+		return value
+	errors.append("%s: '%s' muss true oder false sein." % [path, key])
+	return false
 
 
 func _parse_wares(source: Dictionary) -> void:

@@ -23,7 +23,7 @@ func test_same_seed_and_commands_give_same_state() -> void:
 	_play(a, 2500, 7)
 	_play(b, 2500, 7)
 	check_eq(a.checksum(), b.checksum(), "Nach 2500 Takten")
-	check(not a.buildings.is_empty(), "Es wurde gebaut")
+	check(a.buildings.size() > 3, "Es wurde gebaut")
 	var c: GameSim = GameSim.new_game(data, 1235, 64, 3)
 	check(c.map.heights != b.map.heights, "Anderer Startwert, andere Karte")
 
@@ -67,7 +67,7 @@ func test_invalid_commands_change_nothing() -> void:
 	sim.queue(SimCommand.create(K.PLACE_FLAG, 9, enemy))
 	sim.step()
 	check(kinds == sim.map.object_kind, "Karte unverändert")
-	check(sim.buildings.is_empty(), "Keine Gebäude")
+	check_eq(sim.buildings.size(), 2, "Nur die beiden Hauptquartiere")
 	check(not sim.take_events().is_empty(), "Ablehnung wird gemeldet")
 
 

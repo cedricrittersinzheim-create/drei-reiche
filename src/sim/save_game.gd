@@ -3,7 +3,7 @@ extends RefCounted
 ## Versionierte Spielstände: Kennung, Version, Prüfsumme, komprimierte Daten.
 
 const MAGIC: String = "DREIREICHE"
-const VERSION: int = 2
+const VERSION: int = 3
 const QUICK_SLOT: String = "schnell"
 const AUTO_SLOT: String = "auto"
 
@@ -58,8 +58,34 @@ static func decode(game_data: GameData, bytes: PackedByteArray) -> LoadResult:
 	var state: Dictionary = bytes_to_var(raw)
 	if version < 2:
 		_upgrade_to_2(game_data, state)
+	if version < 3:
+		_upgrade_to_3(game_data, state)
 	result.sim = GameSim.from_dict(game_data, state)
+	if version < 3:
+		result.sim.add_missing_headquarters()
 	return result
+
+
+## Version 3 brachte Hauptquartier, Siedler und Betriebe. Baustellen beginnen
+## von vorn, Straßen, Träger und Waren bleiben.
+static func _upgrade_to_3(game_data: GameData, state: Dictionary) -> void:
+	var transport: Dictionary = state["transport"]
+	var houses: Array[Array] = []
+	for old: Array in state["buildings"]:
+		var building: Building = Building.create(old[0], StringName(str(old[1])), old[2], old[3], game_data.wares.size())
+		if game_data.buildings[building.type].size in [BuildRules.BuildClass.MEDIUM, BuildRules.BuildClass.LARGE, BuildRules.BuildClass.HARBOR]:
+			building.phase = Building.Phase.LEVELING
+		houses.append(building.to_array())
+	transport["houses"] = houses
+	transport["routes_changed"] = false
+	transport["used"] = transport["delivered"].duplicate(true)
+	for segment: Array in transport["network"]["segments"]:
+		segment.append_array([0, 0, false])
+	for carrier: Array in transport["carriers"]:
+		carrier.append(0)
+	for ware: Array in transport["wares"]:
+		ware.append(0)
+	state["economy"] = {"settlers": [], "next_settler_id": 1, "next_building_id": state["next_building_id"]}
 
 
 ## Version 2 brachte Straßen und Waren. Vorhandene Flaggen werden übernommen.

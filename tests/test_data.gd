@@ -12,7 +12,8 @@ func _parse(terrain: Dictionary, rules: Dictionary, buildings: Dictionary) -> Ga
 func test_shipped_data_is_valid() -> void:
 	var data: GameData = GameData.load_default()
 	check_eq(data.errors, PackedStringArray(), "Fehlerliste")
-	check_eq(data.buildings.size(), 29, "Anzahl Gebäude")
+	check_eq(data.building_order.size(), 29, "Anzahl baubarer Gebäude")
+	check_eq(data.buildings.size(), 30, "Dazu das Hauptquartier")
 	check_eq(data.terrains.size(), WorldMap.TERRAIN_COUNT, "Anzahl Untergründe")
 
 
@@ -48,6 +49,19 @@ func test_broken_data_is_rejected_with_reason() -> void:
 	var wares: Dictionary = _load("res://data/wares.json")
 	wares["wares"].append(wares["wares"][0])
 	check(not GameData.from_dictionaries(terrain, rules, buildings, wares).is_valid(), "Ware doppelt")
+
+	var homeless: Dictionary = buildings.duplicate(true)
+	homeless["buildings"].pop_back()
+	check(not _parse(terrain, rules, homeless).is_valid(), "Kein Hauptquartier")
+	for change: Array in [["action", "zaubern"], ["output", "gold"], ["work_ticks", 0], ["radius", 99]]:
+		var idle: Dictionary = buildings.duplicate(true)
+		for entry: Dictionary in idle["buildings"]:
+			if entry["id"] == "holzfaeller":
+				entry["work"][change[0]] = change[1]
+		check(not _parse(terrain, rules, idle).is_valid(), "Holzfäller mit %s = %s" % change)
+	var odd_stock: Dictionary = rules.duplicate(true)
+	odd_stock["start"]["wares"]["gold"] = 3
+	check(not _parse(terrain, odd_stock, buildings).is_valid(), "Unbekannte Ware im Anfangsbestand")
 
 	var missing: Dictionary = rules.duplicate(true)
 	missing.erase("harbor")

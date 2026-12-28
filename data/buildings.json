@@ -1,14 +1,18 @@
 {
   "buildings": [
-    {"id": "holzfaeller", "name": "Holzfäller", "size": "small", "cost": {"bretter": 2, "steine": 0}, "description": "Fällt ausgewachsene Bäume und liefert Stämme."},
-    {"id": "foerster", "name": "Förster", "size": "small", "cost": {"bretter": 2, "steine": 0}, "description": "Pflanzt junge Bäume in der Umgebung."},
-    {"id": "steinmetz", "name": "Steinmetz", "size": "small", "cost": {"bretter": 2, "steine": 0}, "description": "Baut Felsen in der Nähe zu Steinen ab."},
+    {"id": "holzfaeller", "name": "Holzfäller", "size": "small", "cost": {"bretter": 2, "steine": 0},
+      "work": {"action": "fell", "worker": "Holzfäller", "output": "staemme", "radius": 6, "work_ticks": 100, "rest_ticks": 100}, "description": "Fällt ausgewachsene Bäume und liefert Stämme."},
+    {"id": "foerster", "name": "Förster", "size": "small", "cost": {"bretter": 2, "steine": 0},
+      "work": {"action": "plant", "worker": "Förster", "radius": 5, "work_ticks": 60, "rest_ticks": 120}, "description": "Pflanzt junge Bäume in der Umgebung."},
+    {"id": "steinmetz", "name": "Steinmetz", "size": "small", "cost": {"bretter": 2, "steine": 0},
+      "work": {"action": "quarry", "worker": "Steinmetz", "output": "steine", "radius": 7, "work_ticks": 120, "rest_ticks": 100}, "description": "Baut Felsen in der Nähe zu Steinen ab."},
     {"id": "brunnen", "name": "Brunnen", "size": "small", "cost": {"bretter": 2, "steine": 0}, "description": "Fördert Wasser."},
     {"id": "fischer", "name": "Fischer", "size": "small", "cost": {"bretter": 2, "steine": 0}, "description": "Fängt Fische in nahen Gewässern."},
     {"id": "jaeger", "name": "Jäger", "size": "small", "cost": {"bretter": 2, "steine": 0}, "description": "Erlegt Wild und liefert Fleisch."},
     {"id": "militaer_1", "name": "Wachhütte", "size": "small", "cost": {"bretter": 2, "steine": 1}, "description": "Militärgebäude für 2 Soldaten."},
     {"id": "militaer_2", "name": "Wachhaus", "size": "small", "cost": {"bretter": 2, "steine": 3}, "description": "Militärgebäude für 3 Soldaten."},
-    {"id": "saegewerk", "name": "Sägewerk", "size": "medium", "cost": {"bretter": 2, "steine": 2}, "description": "Sägt Stämme zu Brettern."},
+    {"id": "saegewerk", "name": "Sägewerk", "size": "medium", "cost": {"bretter": 2, "steine": 2},
+      "work": {"action": "craft", "worker": "Säger", "input": "staemme", "input_stock": 6, "output": "bretter", "work_ticks": 200}, "description": "Sägt Stämme zu Brettern."},
     {"id": "muehle", "name": "Mühle", "size": "medium", "cost": {"bretter": 2, "steine": 2}, "description": "Mahlt Getreide zu Mehl."},
     {"id": "baeckerei", "name": "Bäckerei", "size": "medium", "cost": {"bretter": 2, "steine": 2}, "description": "Backt Brot aus Mehl und Wasser."},
     {"id": "metzgerei", "name": "Metzgerei", "size": "medium", "cost": {"bretter": 2, "steine": 2}, "description": "Verarbeitet Schweine zu Fleisch."},
@@ -18,7 +22,8 @@
     {"id": "waffenschmiede", "name": "Waffenschmiede", "size": "medium", "cost": {"bretter": 2, "steine": 2}, "description": "Schmiedet abwechselnd Schwerter und Schilde."},
     {"id": "muenzpraegerei", "name": "Münzprägerei", "size": "medium", "cost": {"bretter": 2, "steine": 2}, "description": "Prägt Münzen aus Gold und Kohle."},
     {"id": "werft", "name": "Werft", "size": "medium", "cost": {"bretter": 2, "steine": 3}, "description": "Baut Boote und Schiffe."},
-    {"id": "lagerhaus", "name": "Lagerhaus", "size": "medium", "cost": {"bretter": 4, "steine": 3}, "description": "Lagert Waren und beherbergt freie Siedler."},
+    {"id": "lagerhaus", "name": "Lagerhaus", "size": "medium", "cost": {"bretter": 4, "steine": 3},
+      "storage": true, "description": "Lagert Waren und beherbergt freie Siedler."},
     {"id": "militaer_3", "name": "Wachturm", "size": "medium", "cost": {"bretter": 3, "steine": 5}, "description": "Militärgebäude für 6 Soldaten."},
     {"id": "bauernhof", "name": "Bauernhof", "size": "large", "cost": {"bretter": 3, "steine": 3}, "description": "Sät und erntet Getreidefelder."},
     {"id": "schweinezucht", "name": "Schweinezucht", "size": "large", "cost": {"bretter": 3, "steine": 3}, "description": "Mästet Schweine mit Getreide und Wasser."},
@@ -28,6 +33,8 @@
     {"id": "eisenmine", "name": "Eisenbergwerk", "size": "mine", "cost": {"bretter": 4, "steine": 0}, "description": "Fördert Eisenerz gegen Nahrung."},
     {"id": "goldmine", "name": "Goldbergwerk", "size": "mine", "cost": {"bretter": 4, "steine": 0}, "description": "Fördert Gold gegen Nahrung."},
     {"id": "granitmine", "name": "Granitbergwerk", "size": "mine", "cost": {"bretter": 4, "steine": 0}, "description": "Fördert Granit gegen Nahrung."},
-    {"id": "hafen", "name": "Hafen", "size": "harbor", "cost": {"bretter": 4, "steine": 6}, "description": "Lager am Wasser für den Schiffsverkehr."}
+    {"id": "hafen", "name": "Hafen", "size": "harbor", "cost": {"bretter": 4, "steine": 6}, "description": "Lager am Wasser für den Schiffsverkehr."},
+    {"id": "hauptquartier", "name": "Hauptquartier", "size": "large", "cost": {"bretter": 0, "steine": 0}, "storage": true, "headquarters": true,
+      "description": "Lager, Heim der Siedler und Mittelpunkt deines Reichs."}
   ]
 }

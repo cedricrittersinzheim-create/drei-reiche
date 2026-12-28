@@ -9,6 +9,10 @@ var path: PackedInt32Array
 var carriers: PackedInt32Array = PackedInt32Array()
 ## Takte im laufenden Messfenster, in denen der Träger beschäftigt war.
 var busy: int = 0
+## Siedler, die als Träger oder mit einem Lasttier hierher unterwegs sind.
+var recruit: int = 0
+var animal_recruit: int = 0
+var wants_animal: bool = false
 
 ## Gehzeiten je Kante; folgen aus dem Gelände und werden nicht gespeichert.
 var _ahead: PackedInt32Array = PackedInt32Array()
@@ -67,11 +71,14 @@ func edge_ticks(index: int, heading: int) -> int:
 
 
 func to_array() -> Array:
-	return [id, player, path, carriers, busy]
+	return [id, player, path, carriers, busy, recruit, animal_recruit, wants_animal]
 
 
 static func from_array(source: Array) -> RoadSegment:
 	var segment: RoadSegment = create(source[0], source[1], source[2])
 	segment.carriers = source[3]
 	segment.busy = source[4]
+	segment.recruit = source[5]
+	segment.animal_recruit = source[6]
+	segment.wants_animal = source[7]
 	return segment

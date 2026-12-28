@@ -251,10 +251,45 @@ func test_version_1_save_is_converted() -> void:
 	check_eq(result.error, "", "Alter Spielstand lässt sich laden")
 	var sim: GameSim = result.sim
 	check_eq(sim.tick, 503, "Takt")
-	check_eq(sim.buildings.size(), 3, "Gebäude")
-	check_eq(sim.transport.network.flags.size(), 3, "Flaggen übernommen")
+	check_eq(sim.buildings.size(), 5, "Drei Baustellen und zwei neue Hauptquartiere")
+	check_eq(sim.transport.network.flags.size(), 5, "Flaggen übernommen")
 	_check_all(sim, "Umgewandelter Stand")
+	sim.take_events()
 	sim.step()
-	check_eq(sim.transport.network.flags.size(), 4, "Der wartende Befehl wird ausgeführt")
+	# Er zielt auf den Platz, an dem jetzt das Hauptquartier steht.
+	check_eq(sim.take_events().size(), 1, "Der wartende Befehl wird ausgeführt und abgelehnt")
 	var copy: SaveGame.LoadResult = SaveGame.decode(data, SaveGame.encode(sim))
 	check_eq(copy.sim.checksum(), sim.checksum(), "Lässt sich im neuen Format speichern")
+
+
+func test_version_2_save_is_converted() -> void:
+	var data: GameData = GameData.load_default()
+	var result: SaveGame.LoadResult = SaveGame.decode(data, FileAccess.get_file_as_bytes("res://tests/fixtures/stand_v2.sav"))
+	check_eq(result.error, "", "Alter Spielstand lässt sich laden")
+	var sim: GameSim = result.sim
+	check_eq(sim.tick, 1504, "Takt")
+	check_eq(sim.buildings.size(), 4, "Zwei Baustellen und zwei neue Hauptquartiere")
+	check_eq(sim.transport.wares.size(), 14, "Waren unterwegs übernommen")
+	check_eq(sim.transport.delivered[0][4], 9, "Gelieferte Kohle")
+	_check_all(sim, "Umgewandelter Stand")
+	var flags: int = sim.transport.network.flags.size()
+	sim.step()
+	check_eq(sim.transport.network.flags.size(), flags + 1, "Der wartende Befehl wird ausgeführt")
+	_run(sim, 2000)
+	check(sim.transport.delivered[0][4] > 20, "Der Verkehr läuft weiter")
+	_check_all(sim, "2000 Takte später")
+	var copy: SaveGame.LoadResult = SaveGame.decode(data, SaveGame.encode(sim))
+	check_eq(copy.sim.checksum(), sim.checksum(), "Lässt sich im neuen Format speichern")
+
+
+## Ist rund um den Start alles verbaut, wird der Startplatz selbst geräumt.
+func test_old_save_without_free_site_clears_the_start() -> void:
+	var sim: GameSim = flat_sim()
+	var start: int = sim.map.starts[0]
+	for node: int in sim.map.grid.nodes_in_radius(start, sim.data.start_territory_radius):
+		if sim.rules.check_flag(node, 0) == BuildRules.Reason.OK:
+			order(sim, K.PLACE_FLAG, node)
+	check_eq(sim._free_site(0), HexGrid.NONE, "Kein Platz frei")
+	sim.add_missing_headquarters()
+	check_eq(sim.map.object_kind[start], WorldMap.Obj.BUILDING, "Hauptquartier am Startplatz")
+	_check_all(sim, "Geräumt")

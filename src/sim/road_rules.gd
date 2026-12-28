@@ -5,6 +5,7 @@ extends RefCounted
 ## Prüfungen.
 
 const R: Dictionary = BuildRules.Reason
+const WALK_SEARCH_LIMIT: int = 3000
 
 var map: WorldMap
 var grid: HexGrid
@@ -63,9 +64,20 @@ func check_path(path: PackedInt32Array, player: int) -> int:
 	return R.OK
 
 
-## Schnellster Weg für Hin- und Rückweg zusammen; leer, wenn es keinen gibt.
-## Bei Gleichstand entscheidet die Knotennummer.
+## Schnellster Weg für eine Straße, Hin- und Rückweg zusammen; leer, wenn es
+## keinen gibt. Bei Gleichstand entscheidet die Knotennummer.
 func find_path(from: int, to: int, player: int) -> PackedInt32Array:
+	return _search(from, to, _is_free.bind(player), grid.count)
+
+
+## Fußweg querfeldein: Nur Gebäude, Wasser und Steilhänge versperren ihn.
+func find_walk(from: int, to: int) -> PackedInt32Array:
+	if from == to:
+		return PackedInt32Array([from])
+	return _search(from, to, _is_open, WALK_SEARCH_LIMIT)
+
+
+func _search(from: int, to: int, passable: Callable, limit: int) -> PackedInt32Array:
 	if not grid.is_valid(from) or not grid.is_valid(to) or from == to:
 		return PackedInt32Array()
 	var per_edge: int = data.road_walk_ticks * 2
@@ -74,7 +86,7 @@ func find_path(from: int, to: int, player: int) -> PackedInt32Array:
 	var closed: Dictionary[int, bool] = {}
 	var queue: IntHeap = IntHeap.new()
 	queue.push(grid.distance(from, to) * per_edge, from)
-	while not queue.is_empty():
+	while not queue.is_empty() and closed.size() < limit:
 		var node: int = queue.pop().y
 		if node == to:
 			break
@@ -83,7 +95,7 @@ func find_path(from: int, to: int, player: int) -> PackedInt32Array:
 		closed[node] = true
 		for dir: int in HexGrid.DIR_COUNT:
 			var next: int = grid.neighbor(node, dir)
-			if next == HexGrid.NONE or closed.has(next) or (next != to and not _is_free(next, player)) or not _edge_ok(node, dir):
+			if next == HexGrid.NONE or closed.has(next) or not _edge_ok(node, dir) or (next != to and not passable.call(next)):
 				continue
 			var total: int = cost[node] + step_ticks(node, next) + step_ticks(next, node)
 			if not cost.has(next) or total < cost[next]:
@@ -97,6 +109,11 @@ func find_path(from: int, to: int, player: int) -> PackedInt32Array:
 		path.append(previous[path[path.size() - 1]])
 	path.reverse()
 	return path
+
+
+func _is_open(node: int) -> bool:
+	var kind: int = map.object_kind[node]
+	return kind != WorldMap.Obj.BUILDING and kind != WorldMap.Obj.BUILDING_PART
 
 
 ## Zwischenknoten müssen frei sein und im eigenen Gebiet liegen.

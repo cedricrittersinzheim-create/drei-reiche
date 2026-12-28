@@ -17,16 +17,21 @@ var network: RoadNetwork
 var rules: RoadRules
 var map: WorldMap
 var data: GameData
+var houses: Houses
 var wares: Dictionary[int, Ware] = {}
 var carriers: Dictionary[int, Carrier] = {}
 var next_ware_id: int = 1
 var next_carrier_id: int = 1
 ## Je Spieler: Warenart -> Rang; Rang 0 wird zuerst getragen.
 var ranks: Array[PackedInt32Array] = []
-## Je Spieler: Warenart -> Anzahl.
+## Je Spieler: Warenart -> Anzahl. delivered zählt jede Ankunft, used nur,
+## was verbraucht ist. Stets gilt: created = used + lost + noch vorhanden.
 var created: Array[PackedInt32Array] = []
 var delivered: Array[PackedInt32Array] = []
+var used: Array[PackedInt32Array] = []
 var lost: Array[PackedInt32Array] = []
+## Träger abgerissener Straßen; die Wirtschaft schickt sie im selben Takt heim.
+var dismissed: Array[Settler] = []
 ## Verluste seit der letzten Meldung: Knoten je Ware. Wird je Takt abgeholt.
 var fresh_losses: Array[Vector2i] = []
 
@@ -42,6 +47,7 @@ func _init(road_rules: RoadRules, players: int) -> void:
 	rules = road_rules
 	map = rules.map
 	data = rules.data
+	houses = Houses.new(data, map.grid)
 	network = RoadNetwork.new(rules)
 	for player: int in players:
 		var order: PackedInt32Array = PackedInt32Array()
@@ -50,6 +56,7 @@ func _init(road_rules: RoadRules, players: int) -> void:
 		ranks.append(order)
 		created.append(_zeros())
 		delivered.append(_zeros())
+		used.append(_zeros())
 		lost.append(_zeros())
 
 
@@ -71,7 +78,7 @@ func step(tick: int) -> void:
 		var segment: RoadSegment = network.segments[id]
 		for carrier_id: int in segment.carriers:
 			_step_carrier(segment, carriers[carrier_id], tick)
-		if not carriers[segment.carriers[0]].is_free():
+		if not segment.carriers.is_empty() and not carriers[segment.carriers[0]].is_free():
 			segment.busy += 1
 	if tick % data.load_window == 0:
 		_send_pack_animals()
@@ -97,7 +104,8 @@ func build_road(path: PackedInt32Array, player: int, with_flags: bool) -> void:
 		if map.object_kind[end] != WorldMap.Obj.FLAG:
 			put_flag(end, player)
 	var segment: RoadSegment = _add_segment(player, path)
-	_add_carrier(segment, Carrier.Kind.SETTLER, 0)
+	if not houses.has_storage(player):
+		_add_carrier(segment, Carrier.Kind.SETTLER, 0)
 	if with_flags:
 		for i: int in range(2, path.size() - 2):
 			if rules.rules.check_flag(path[i], player) == BuildRules.Reason.OK:
@@ -105,14 +113,21 @@ func build_road(path: PackedInt32Array, player: int, with_flags: bool) -> void:
 
 
 ## Getragene Waren gehen mit der Straße verloren, wartende suchen neue Wege.
+## Verloren geht auch, was gerade geholt werden sollte, wenn sein Platz an der
+## Flagge schon für eine andere Ware freigehalten ist.
 func remove_road(id: int) -> void:
 	var segment: RoadSegment = network.segments[id]
 	for carrier_id: int in segment.carriers:
 		var carrier: Carrier = carriers[carrier_id]
+		var expected: Array[int] = [carrier.fetch, carrier.pledge]
 		_release_orders(carrier)
+		for ware_id: int in expected:
+			if ware_id != 0 and _is_overbooked(network.flags[wares[ware_id].node]):
+				_lose(wares[ware_id], wares[ware_id].node)
 		if carrier.load != 0:
-			_lose(wares[carrier.load], _position(segment, carrier))
+			_lose(wares[carrier.load], segment.path[carrier.index])
 		carriers.erase(carrier_id)
+		_dismiss(segment, carrier)
 	network.remove_segment(id)
 	for i: int in range(1, segment.path.size() - 1):
 		map.clear_object(segment.path[i])
@@ -139,6 +154,32 @@ func _add_segment(player: int, path: PackedInt32Array) -> RoadSegment:
 	return segment
 
 
+func _dismiss(segment: RoadSegment, carrier: Carrier) -> void:
+	var job: int = Settler.Job.CARRIER if carrier.kind == Carrier.Kind.SETTLER else Settler.Job.PACK_ANIMAL
+	var settler: Settler = Settler.create(segment.player, job, segment.path[carrier.index])
+	settler.task = Settler.Task.HOME
+	if carrier.heading != 0:
+		settler.trail.append(segment.path[carrier.index + carrier.heading])
+		settler.progress = carrier.progress
+	dismissed.append(settler)
+
+
+## Ein Siedler ist auf seinem Abschnitt angekommen.
+func start_carrier(segment: RoadSegment, settler: Settler) -> void:
+	if settler.job == Settler.Job.PACK_ANIMAL:
+		segment.animal_recruit = 0
+		segment.wants_animal = false
+		_add_carrier(segment, Carrier.Kind.PACK_ANIMAL, segment.middle())
+	else:
+		segment.recruit = 0
+		_add_carrier(segment, Carrier.Kind.SETTLER, segment.middle())
+
+
+func has_settler(segment: RoadSegment) -> bool:
+	return not segment.carriers.is_empty() and carriers[segment.carriers[0]].kind == Carrier.Kind.SETTLER
+
+
+## Der Träger steht in der Liste vorn, das Lasttier dahinter.
 func _add_carrier(segment: RoadSegment, kind: int, index: int) -> void:
 	var carrier: Carrier = Carrier.new()
 	carrier.id = next_carrier_id
@@ -148,7 +189,7 @@ func _add_carrier(segment: RoadSegment, kind: int, index: int) -> void:
 	carrier.index = index
 	carrier.goal = segment.middle()
 	carriers[carrier.id] = carrier
-	segment.carriers.append(carrier.id)
+	segment.carriers.insert(0 if kind == Carrier.Kind.SETTLER else segment.carriers.size(), carrier.id)
 
 
 ## Träger bleiben auf der Hälfte, auf der sie gerade gehen, und tragen ihre
@@ -179,21 +220,18 @@ func _split(old: RoadSegment, node: int) -> void:
 			network.flags[ware.reserved].incoming -= 1
 			ware.reserved = end
 			network.flags[end].incoming += 1
-		# Der Träger steht vorn, das Lasttier dahinter.
 		if carrier.kind == Carrier.Kind.SETTLER:
 			half.carriers.insert(0, carrier_id)
 		else:
 			half.carriers.append(carrier_id)
 	for half: RoadSegment in halves:
-		if half.carriers.is_empty() or carriers[half.carriers[0]].kind != Carrier.Kind.SETTLER:
+		if not has_settler(half) and not houses.has_storage(half.player):
 			_add_carrier(half, Carrier.Kind.SETTLER, half.end_index(node))
-			var newest: int = half.carriers[half.carriers.size() - 1]
-			half.carriers.remove_at(half.carriers.size() - 1)
-			half.carriers.insert(0, newest)
 
 
-func _position(segment: RoadSegment, carrier: Carrier) -> int:
-	return segment.path[carrier.index]
+## Lager oder Gebäude sind dazugekommen oder weggefallen.
+func sites_changed() -> void:
+	_routes_changed = true
 
 
 #endregion
@@ -228,54 +266,150 @@ func _run_sources(tick: int) -> void:
 		# Plätze freilassen, damit die Quelle durchlaufende Waren nicht aussperrt.
 		if flag.wares.size() >= data.source_max_waiting or not has_room(flag):
 			continue
-		var target: int = _find_target(node, flag.player)
-		if target == Ware.NOWHERE:
+		if _find_target(node, flag.player, flag.depot_ware).x == Ware.NOWHERE:
 			continue
 		flag.depot_due = tick + data.source_interval
-		var ware: Ware = Ware.new()
-		ware.id = next_ware_id
-		next_ware_id += 1
-		ware.type = flag.depot_ware
-		ware.player = flag.player
-		ware.node = node
-		ware.target = target
-		wares[ware.id] = ware
-		flag.wares.append(ware.id)
-		created[ware.player][ware.type] += 1
+		created[flag.player][flag.depot_ware] += 1
+		place_ware(flag.depot_ware, flag, 0, tick)
 
 
-## Nächster erreichbarer Empfänger; bei Gleichstand die kleinere Knotennummer.
-func _find_target(from: int, player: int) -> int:
-	var best: int = Ware.NOWHERE
-	var best_ticks: int = 0
-	for sink: int in _sinks:
-		if _sinks[sink] != player:
+## Legt eine Ware an eine Flagge mit freiem Platz. Ist sie bereits für ein
+## Gebäude bestellt, geht sie dorthin, sonst sucht sie sich einen Empfänger.
+func place_ware(type: int, flag: RoadFlag, for_house: int, tick: int) -> void:
+	var ware: Ware = Ware.new()
+	ware.id = next_ware_id
+	next_ware_id += 1
+	ware.type = type
+	ware.player = flag.player
+	ware.node = flag.node
+	wares[ware.id] = ware
+	flag.wares.append(ware.id)
+	if for_house != 0:
+		ware.house = for_house
+		ware.target = houses.flag_of(houses.all[for_house])
+	else:
+		_aim(ware, _find_target(flag.node, flag.player, type), tick)
+
+
+## Nächster erreichbarer Empfänger: zuerst Gebäude mit Bedarf, dann Lager und
+## Testabnehmer. x = Flagge, y = Gebäude; bei Gleichstand die kleinere Flagge.
+func _find_target(from: int, player: int, type: int) -> Vector2i:
+	var needy: Array[Vector2i] = []
+	var stores: Array[Vector2i] = []
+	for building: Building in houses.all.values():
+		if building.player != player:
 			continue
-		var ticks: int = network.ticks_between(from, sink)
+		if houses.missing(building, type) > 0:
+			needy.append(Vector2i(houses.flag_of(building), building.id))
+		elif houses.is_storage(building):
+			stores.append(Vector2i(houses.flag_of(building), building.id))
+	for sink: int in _sinks:
+		if _sinks[sink] == player:
+			stores.append(Vector2i(sink, 0))
+	var best: Vector2i = _nearest(from, needy)
+	return best if best.x != Ware.NOWHERE else _nearest(from, stores)
+
+
+func _nearest(from: int, places: Array[Vector2i]) -> Vector2i:
+	var best: Vector2i = Vector2i(Ware.NOWHERE, 0)
+	var best_ticks: int = 0
+	for place: Vector2i in places:
+		var ticks: int = network.ticks_between(from, place.x)
 		if ticks < 0:
 			continue
-		if best == Ware.NOWHERE or ticks < best_ticks or (ticks == best_ticks and sink < best):
-			best = sink
+		if best.x == Ware.NOWHERE or ticks < best_ticks or (ticks == best_ticks and place.x < best.x):
+			best = place
 			best_ticks = ticks
 	return best
+
+
+func _aim(ware: Ware, place: Vector2i, tick: int) -> void:
+	stop_expecting(ware.house, ware.type)
+	ware.target = place.x
+	ware.house = place.y
+	if ware.house != 0:
+		houses.all[ware.house].coming[ware.type] += 1
+	if ware.target != Ware.NOWHERE:
+		ware.stranded_since = 0
+	elif ware.stranded_since == 0:
+		ware.stranded_since = tick
+
+
+## Das Gebäude rechnet nicht mehr mit dieser Ware.
+func stop_expecting(house: int, type: int) -> void:
+	if houses.all.has(house):
+		houses.all[house].coming[type] -= 1
+
+
+## Waren je Art, die niemand bestellt hat und die nur ins Lager gehen.
+func unordered_wares(player: int) -> Array[Array]:
+	var found: Array[Array] = []
+	for type: int in data.wares.size():
+		found.append([])
+	for ware: Ware in wares.values():
+		if ware.player == player and houses.all.has(ware.house) and houses.is_storage(houses.all[ware.house]):
+			found[ware.type].append(ware)
+	return found
+
+
+## Lenkt die nächste dieser Waren zum Gebäude um und nimmt sie aus der Liste.
+func divert(candidates: Array, building: Building) -> bool:
+	var flag: int = houses.flag_of(building)
+	var best: Ware = null
+	var best_ticks: int = 0
+	for ware: Ware in candidates:
+		var ticks: int = network.ticks_between(ware.node if ware.node != Ware.NOWHERE else ware.reserved, flag)
+		if ticks >= 0 and (best == null or ticks < best_ticks):
+			best = ware
+			best_ticks = ticks
+	if best == null:
+		return false
+	candidates.erase(best)
+	_aim(best, Vector2i(flag, building.id), 0)
+	return true
+
+
+## Ware an der Flagge des Gebäudes, die nur noch hineingetragen werden muss.
+func ware_waiting_for(building: Building) -> Ware:
+	for id: int in network.flags[houses.flag_of(building)].wares:
+		if wares[id].house == building.id and wares[id].carrier == 0:
+			return wares[id]
+	return null
+
+
+## Ein Bewohner nimmt die Ware von der eigenen Flagge in die Hand.
+func pick_up_own(ware: Ware) -> void:
+	_take_from_flag(ware)
+	wares.erase(ware.id)
+
+
+func receive(building: Building, type: int) -> void:
+	building.coming[type] -= 1
+	building.stock[type] += 1
+	delivered[building.player][type] += 1
+
+
+func count_loss(player: int, type: int, at_node: int) -> void:
+	lost[player][type] += 1
+	fresh_losses.append(Vector2i(player, at_node))
 
 
 func _retarget_all(tick: int) -> void:
 	for id: int in wares.keys():
 		var ware: Ware = wares[id]
 		var from: int = ware.node if ware.node != Ware.NOWHERE else ware.reserved
-		if ware.target == Ware.NOWHERE or not _sinks.has(ware.target) or network.ticks_between(from, ware.target) < 0:
-			ware.target = _find_target(from, ware.player)
-			if ware.target != Ware.NOWHERE:
-				ware.stranded_since = 0
-			elif ware.stranded_since == 0:
-				ware.stranded_since = tick
+		var exists: bool = houses.all.has(ware.house) if ware.house != 0 else _sinks.has(ware.target)
+		if not exists or network.ticks_between(from, ware.target) < 0:
+			_aim(ware, _find_target(from, ware.player, ware.type), tick)
 		# Der Empfänger ist direkt dort entstanden, wo die Ware liegt.
 		if ware.node != Ware.NOWHERE and ware.target == ware.node:
-			if ware.carrier != 0:
+			# Ins Gebäude holt sie dessen Bewohner. Ist ihr Platz an der Flagge
+			# schon neu vergeben, nimmt der Träger sie erst mit und bringt sie zurück.
+			if ware.carrier != 0 and (ware.house == 0 or has_room(network.flags[ware.node])):
 				_release_orders(carriers[ware.carrier])
-			_take_from_flag(ware)
-			_deliver(ware)
+			if ware.house == 0:
+				_take_from_flag(ware)
+				_deliver(ware)
 
 
 func _drop_stranded(tick: int) -> void:
@@ -287,6 +421,7 @@ func _drop_stranded(tick: int) -> void:
 
 func _deliver(ware: Ware) -> void:
 	delivered[ware.player][ware.type] += 1
+	used[ware.player][ware.type] += 1
 	wares.erase(ware.id)
 
 
@@ -297,8 +432,8 @@ func _lose(ware: Ware, at_node: int) -> void:
 		_take_from_flag(ware)
 	elif ware.reserved != Ware.NOWHERE:
 		network.flags[ware.reserved].incoming -= 1
-	lost[ware.player][ware.type] += 1
-	fresh_losses.append(Vector2i(ware.player, at_node))
+	stop_expecting(ware.house, ware.type)
+	count_loss(ware.player, ware.type, at_node)
 	wares.erase(ware.id)
 
 
@@ -329,11 +464,17 @@ func transport_order(player: int) -> PackedInt32Array:
 #region Träger
 
 
+func _is_overbooked(flag: RoadFlag) -> bool:
+	return flag.wares.size() - flag.leaving + flag.incoming > data.flag_capacity
+
+
 func has_room(flag: RoadFlag) -> bool:
 	return flag.wares.size() - flag.leaving + flag.incoming < data.flag_capacity
 
 
 func _step_carrier(segment: RoadSegment, carrier: Carrier, tick: int) -> void:
+	if carrier.door != 0 and not _walk_through_door(segment, carrier):
+		return
 	if carrier.is_free() and (tick + carrier.id) % LOOK_INTERVAL == 0:
 		_look_for_work(segment, carrier)
 	if carrier.heading != 0:
@@ -349,6 +490,38 @@ func _step_carrier(segment: RoadSegment, carrier: Carrier, tick: int) -> void:
 		elif carrier.fetch != 0:
 			_pick_up(segment, carrier)
 	carrier.heading = signi(carrier.goal - carrier.index)
+
+
+## Trägt die Ware von der Flagge ins Gebäude und kommt zurück.
+## Liefert true, sobald der Träger wieder frei an der Flagge steht.
+func _walk_through_door(segment: RoadSegment, carrier: Carrier) -> bool:
+	var flag: int = segment.path[carrier.index]
+	var inside: int = map.grid.neighbor(flag, HexGrid.Dir.NW)
+	carrier.progress += 1
+	if carrier.door > 0:
+		var ware: Ware = wares[carrier.load]
+		if not houses.all.has(ware.house) or ware.target != flag:
+			carrier.door = 0
+			carrier.progress = 0
+			return true
+		if carrier.progress < rules.step_ticks(flag, inside):
+			return false
+		network.flags[flag].incoming -= 1
+		receive(houses.all[ware.house], ware.type)
+		wares.erase(ware.id)
+		carrier.load = 0
+		carrier.door = -1
+		carrier.progress = 0
+		return false
+	if carrier.progress < rules.step_ticks(inside, flag):
+		return false
+	carrier.door = 0
+	carrier.progress = 0
+	if carrier.fetch == 0 and has_room(network.flags[segment.other_end(flag)]):
+		var back: Ware = _waiting_ware(network.flags[flag], segment.id)
+		if back != null:
+			_assign(back, segment, carrier)
+	return true
 
 
 func _look_for_work(segment: RoadSegment, carrier: Carrier) -> void:
@@ -385,7 +558,7 @@ func _waiting_ware(flag: RoadFlag, segment_id: int) -> Ware:
 	var best: Ware = null
 	for id: int in flag.wares:
 		var ware: Ware = wares[id]
-		if ware.carrier != 0 or ware.target == Ware.NOWHERE:
+		if ware.carrier != 0 or ware.target == Ware.NOWHERE or ware.target == flag.node:
 			continue
 		if segment_id != 0 and network.next_segment(flag.node, ware.target) != segment_id:
 			continue
@@ -437,6 +610,9 @@ func _pick_up(segment: RoadSegment, carrier: Carrier) -> void:
 func _put_down(segment: RoadSegment, carrier: Carrier) -> void:
 	var ware: Ware = wares[carrier.load]
 	var here: RoadFlag = network.flags[ware.reserved]
+	if ware.house != 0 and ware.target == here.node:
+		carrier.door = 1
+		return
 	if carrier.fetch == 0 and has_room(network.flags[segment.other_end(here.node)]):
 		var back: Ware = _waiting_ware(here, segment.id)
 		if back != null:
@@ -500,10 +676,13 @@ func _send_pack_animals() -> void:
 		var segment: RoadSegment = network.segments[id]
 		var overloaded: bool = segment.busy * 100 >= data.pack_animal_load * data.load_window
 		segment.busy = 0
-		if not overloaded or segment.carriers.size() > 1:
+		if not overloaded or segment.carriers.size() > 1 or segment.wants_animal:
 			continue
 		if _waiting_ware(network.flags[segment.first()], id) != null or _waiting_ware(network.flags[segment.last()], id) != null:
-			_add_carrier(segment, Carrier.Kind.PACK_ANIMAL, 0)
+			if houses.has_storage(segment.player):
+				segment.wants_animal = true
+			else:
+				_add_carrier(segment, Carrier.Kind.PACK_ANIMAL, 0)
 
 
 #endregion
@@ -516,7 +695,13 @@ func to_dict() -> Dictionary:
 	var carrier_list: Array[Array] = []
 	for carrier: Carrier in carriers.values():
 		carrier_list.append(carrier.to_array())
+	var house_list: Array[Array] = []
+	for building: Building in houses.all.values():
+		house_list.append(building.to_array())
 	return {
+		"houses": house_list,
+		"routes_changed": _routes_changed,
+		"used": used,
 		"network": network.to_dict(),
 		"wares": ware_list,
 		"carriers": carrier_list,
@@ -538,12 +723,23 @@ static func from_dict(road_rules: RoadRules, source: Dictionary) -> Transport:
 	transport.created.assign(source["created"])
 	transport.delivered.assign(source["delivered"])
 	transport.lost.assign(source["lost"])
+	transport.used.assign(source["used"])
+	transport._routes_changed = source["routes_changed"]
+	for entry: Array in source["houses"]:
+		var building: Building = Building.from_array(entry)
+		transport.houses.all[building.id] = building
+	for building: Building in transport.houses.all.values():
+		for order: Vector2i in building.outbox:
+			if transport.houses.all.has(order.y):
+				transport.houses.all[order.y].coming[order.x] += 1
 	for entry: Array in source["carriers"]:
 		var carrier: Carrier = Carrier.from_array(entry)
 		transport.carriers[carrier.id] = carrier
 	for entry: Array in source["wares"]:
 		var ware: Ware = Ware.from_array(entry)
 		transport.wares[ware.id] = ware
+		if transport.houses.all.has(ware.house):
+			transport.houses.all[ware.house].coming[ware.type] += 1
 		if ware.node != Ware.NOWHERE and ware.carrier != 0:
 			transport.network.flags[ware.node].leaving += 1
 		if ware.reserved != Ware.NOWHERE:

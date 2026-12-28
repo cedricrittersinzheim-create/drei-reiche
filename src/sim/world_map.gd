@@ -83,6 +83,11 @@ func set_object(node: int, kind: int, data: int = 0, ref: int = 0) -> void:
 	_mark_classes(node)
 
 
+## Meldet der Darstellung, dass ein Objekt anders aussieht.
+func touch(node: int) -> void:
+	changed_objects[node] = true
+
+
 func clear_object(node: int) -> void:
 	set_object(node, Obj.NONE)
 

@@ -22,7 +22,7 @@ func check_starts(size: int, player_counts: Array[int]) -> void:
 			for player: int in players:
 				var label: String = "Karte %d/%d/%d Spieler %d" % [size, players, seed_value, player]
 				var start: int = sim.map.starts[player]
-				check(sim.rules.classes[start] >= BuildRules.BuildClass.LARGE, label + ": Startplatz groß")
+				check_eq(sim.map.object_kind[start], WorldMap.Obj.BUILDING, label + ": Hauptquartier steht")
 				var large: int = 0
 				var buildable: int = 0
 				for node: int in sim.map.grid.nodes_in_radius(start, data.start_territory_radius):
@@ -42,3 +42,6 @@ func check_starts(size: int, player_counts: Array[int]) -> void:
 					if pure:
 						rock_nodes += 1
 				check(rock_nodes >= 40, "%s: nur %d Bergknoten" % [label, rock_nodes])
+				sim.economy.remove(sim.map.object_ref[start])
+				sim.rules.update()
+				check(sim.rules.classes[start] >= BuildRules.BuildClass.LARGE, label + ": Startplatz groß")

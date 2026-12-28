@@ -19,14 +19,16 @@ var load: int = 0
 ## Ware, die als Nächstes aufgenommen wird, und eine zugesagte danach.
 var fetch: int = 0
 var pledge: int = 0
+## 1 = geht mit der Ware ins Gebäude an der Flagge, -1 = kommt heraus.
+var door: int = 0
 
 
 func is_free() -> bool:
-	return load == 0 and fetch == 0
+	return load == 0 and fetch == 0 and door == 0
 
 
 func to_array() -> Array:
-	return [id, kind, segment, index, heading, progress, goal, load, fetch, pledge]
+	return [id, kind, segment, index, heading, progress, goal, load, fetch, pledge, door]
 
 
 static func from_array(source: Array) -> Carrier:
@@ -41,4 +43,5 @@ static func from_array(source: Array) -> Carrier:
 	carrier.load = source[7]
 	carrier.fetch = source[8]
 	carrier.pledge = source[9]
+	carrier.door = source[10]
 	return carrier

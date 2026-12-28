@@ -23,17 +23,22 @@ func _check_random_network(seeds: Array[int]) -> void:
 
 func _random_play(sim: GameSim, rng: SimRng, ticks: int) -> void:
 	for i: int in ticks:
+		var before: Vector2i = Vector2i(people(sim, 0), people(sim, 1))
 		if i % 25 == 0:
 			var player: int = rng.below(2)
 			var near: PackedInt32Array = sim.map.grid.nodes_in_radius(sim.map.starts[player], 8)
 			var node: int = near[rng.below(near.size())]
 			var other: int = near[rng.below(near.size())]
 			var roll: int = rng.below(100)
+			# Träger kommen nur über Straßen, die am Hauptquartier hängen.
+			if roll < 20:
+				node = sim.map.grid.neighbor(sim.map.starts[player], HexGrid.Dir.SE)
 			if roll < 45:
 				var path: PackedInt32Array = sim.transport.rules.find_path(node, other, player)
 				sim.queue(SimCommand.road(player, path, rng.percent(60)))
 			elif roll < 57:
-				sim.queue(SimCommand.create(K.PLACE_BUILDING, player, node, &"holzfaeller"))
+				var types: Array[StringName] = [&"holzfaeller", &"foerster", &"steinmetz", &"saegewerk", &"lagerhaus"]
+				sim.queue(SimCommand.create(K.PLACE_BUILDING, player, node, types[rng.below(types.size())]))
 			elif roll < 65:
 				sim.queue(SimCommand.create(K.DEMOLISH, player, node))
 			else:
@@ -42,5 +47,8 @@ func _random_play(sim: GameSim, rng: SimRng, ticks: int) -> void:
 					var kind: int = K.DEV_SET_SOURCE if roll < 90 else K.DEV_SET_SINK
 					sim.queue(SimCommand.create(kind, player, flags[rng.below(flags.size())], sim.data.wares[rng.below(sim.data.wares.size())].id))
 		sim.step()
+		var grown: Vector2i = Vector2i(people(sim, 0), people(sim, 1)) - before
+		var newcomers: int = 1 if sim.tick % sim.data.population_arrival == 0 else 0
+		check(grown.x in [0, newcomers] and grown.y in [0, newcomers], "Takt %d: Menschen %s" % [sim.tick, grown])
 		if i % 40 == 0:
 			_check_all(sim, "Takt %d" % sim.tick)

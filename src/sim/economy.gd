@@ -1,0 +1,692 @@
+class_name Economy
+extends RefCounted
+## Baustellen, Betriebe, Lager und die Siedler, die dorthin unterwegs sind.
+## Verteilt freie Siedler und bestellt Waren aus den Lagern.
+
+const PLAN_INTERVAL: int = 10
+## Pause, bevor ein Siedler ohne Heimweg erneut sucht.
+const LOST_WAIT: int = 100
+## So viele Arbeitsorte prüft ein Arbeiter je Versuch auf einen Fußweg.
+const SPOT_ATTEMPTS: int = 4
+
+
+class Notice:
+	extends RefCounted
+	var player: int
+	var node: int
+	var text: String
+	var is_error: bool
+
+
+var houses: Houses
+var transport: Transport
+var network: RoadNetwork
+var rules: RoadRules
+var map: WorldMap
+var grid: HexGrid
+var data: GameData
+var forest: Forest
+var settlers: Dictionary[int, Settler] = {}
+var next_settler_id: int = 1
+var next_building_id: int = 1
+## Meldungen des laufenden Takts für die Oberfläche.
+var notices: Array[Notice] = []
+
+var _seed: int
+var _tick: int = 0
+var _seen_version: int = 0
+
+
+func _init(goods: Transport, trees: Forest, map_seed: int) -> void:
+	transport = goods
+	houses = transport.houses
+	network = transport.network
+	rules = transport.rules
+	map = rules.map
+	grid = map.grid
+	data = rules.data
+	forest = trees
+	_seed = map_seed
+
+
+func step(tick: int) -> void:
+	_tick = tick
+	for settler: Settler in transport.dismissed:
+		if houses.has_storage(settler.player):
+			_register(settler)
+	transport.dismissed.clear()
+	if _seen_version != network.version:
+		_seen_version = network.version
+		for settler: Settler in settlers.values():
+			if settler.task == Settler.Task.TRAVEL or settler.task == Settler.Task.HOME:
+				settler.forget_trail()
+	# Jeder Spieler plant in einem anderen Takt, damit keiner lange dauert.
+	if tick % PLAN_INTERVAL < transport.created.size():
+		var player: int = tick % PLAN_INTERVAL
+		var stores: Array[Building] = houses.storages(player)
+		if not stores.is_empty():
+			_order_wares(player, stores)
+			_recruit(player, stores)
+	if tick % data.population_arrival == 0:
+		_welcome_newcomers()
+	for id: int in settlers.keys():
+		_step_settler(settlers[id])
+
+
+#region Gebäude
+
+
+## Legt ein Gebäude auf einen geprüften Platz. Die Flagge entsteht mit.
+func place(type: StringName, node: int, player: int) -> Building:
+	var building: Building = Building.create(next_building_id, type, node, player, data.wares.size())
+	next_building_id += 1
+	houses.all[building.id] = building
+	var size: int = data.buildings[type].size
+	if size == BuildRules.BuildClass.MEDIUM or size == BuildRules.BuildClass.LARGE or size == BuildRules.BuildClass.HARBOR:
+		building.phase = Building.Phase.LEVELING
+	var entrance: int = houses.flag_of(building)
+	if map.object_kind[entrance] != WorldMap.Obj.FLAG:
+		transport.put_flag(entrance, player)
+	map.set_object(node, WorldMap.Obj.BUILDING, 0, building.id)
+	for part: int in rules.rules.footprint(node, size):
+		map.set_object(part, WorldMap.Obj.BUILDING_PART, 0, building.id)
+	return building
+
+
+func place_headquarters(node: int, player: int) -> void:
+	var building: Building = place(data.headquarters, node, player)
+	building.phase = Building.Phase.DONE
+	building.settlers = data.start_settlers
+	building.animals = data.start_pack_animals
+	building.stock = data.start_wares.duplicate()
+	for type: int in data.wares.size():
+		transport.created[player][type] += building.stock[type]
+	# Der Lagerarbeiter wohnt schon dort.
+	building.settlers -= 1
+	building.crew = _employ(building, node, Settler.Job.PORTER)
+	settlers[building.crew].task = Settler.Task.INSIDE
+	transport.sites_changed()
+
+
+## Gelagerte Waren gehen verloren, der Siedler geht nach Hause.
+func remove(id: int) -> void:
+	var building: Building = houses.all[id]
+	if building.crew != 0:
+		_send_home(settlers[building.crew])
+	for order: Vector2i in building.outbox:
+		transport.stop_expecting(order.y, order.x)
+		building.stock[order.x] += 1
+	for type: int in data.wares.size():
+		for i: int in building.stock[type]:
+			transport.count_loss(building.player, type, building.node)
+	houses.all.erase(id)
+	map.clear_object(building.node)
+	for part: int in rules.rules.footprint(building.node, data.buildings[building.type].size):
+		map.clear_object(part)
+	transport.sites_changed()
+
+
+#endregion
+#region Planung
+
+
+## Baustellen und Betriebe bestellen im nächsten Lager; ältere zuerst.
+func _order_wares(player: int, stores: Array[Building]) -> void:
+	var unordered: Array[Array] = transport.unordered_wares(player)
+	for building: Building in houses.all.values():
+		if building.player != player or building.phase == Building.Phase.LEVELING or not _is_connected(building, stores):
+			continue
+		for type: int in data.wares.size():
+			for i: int in houses.missing(building, type):
+				var store: Building = _nearest(stores, houses.flag_of(building),
+					func(candidate: Building) -> bool: return candidate.stock[type] > 0)
+				if store != null:
+					store.stock[type] -= 1
+					store.outbox.append(Vector2i(type, building.id))
+					building.coming[type] += 1
+				elif not transport.divert(unordered[type], building):
+					break
+
+
+## Teilt freie Siedler ein. Sie brauchen eine Straße zum Arbeitsplatz.
+func _recruit(player: int, stores: Array[Building]) -> void:
+	for segment: RoadSegment in network.segments.values():
+		if segment.player != player:
+			continue
+		if segment.recruit == 0 and not transport.has_settler(segment):
+			segment.recruit = _hire_for_road(segment, Settler.Job.CARRIER, stores)
+		if segment.wants_animal and segment.animal_recruit == 0:
+			segment.animal_recruit = _hire_for_road(segment, Settler.Job.PACK_ANIMAL, stores)
+	for building: Building in houses.all.values():
+		if building.player != player or building.crew != 0:
+			continue
+		var job: int = _needed_job(building)
+		if job < 0:
+			continue
+		var store: Building = _nearest(stores, houses.flag_of(building),
+			func(candidate: Building) -> bool: return candidate.settlers > 0)
+		if store != null:
+			store.settlers -= 1
+			building.crew = _employ(building, store.node, job)
+
+
+func _is_connected(building: Building, stores: Array[Building]) -> bool:
+	for store: Building in stores:
+		if network.ticks_between(houses.flag_of(store), houses.flag_of(building)) >= 0:
+			return true
+	return false
+
+
+func _needed_job(building: Building) -> int:
+	match building.phase:
+		Building.Phase.LEVELING:
+			return Settler.Job.LEVELER
+		Building.Phase.CONSTRUCTION:
+			return Settler.Job.BUILDER
+	var def: GameData.BuildingDef = houses.def_of(building)
+	if def.storage:
+		return Settler.Job.PORTER
+	return Settler.Job.WORKER if def.work != null else -1
+
+
+func _hire_for_road(segment: RoadSegment, job: int, stores: Array[Building]) -> int:
+	var has_one: Callable = func(candidate: Building) -> bool:
+		return (candidate.animals if job == Settler.Job.PACK_ANIMAL else candidate.settlers) > 0
+	var store: Building = _nearest(stores, segment.first(), has_one)
+	if store == null:
+		return 0
+	if job == Settler.Job.PACK_ANIMAL:
+		store.animals -= 1
+	else:
+		store.settlers -= 1
+	var settler: Settler = Settler.create(segment.player, job, store.node)
+	settler.segment = segment.id
+	return _register(settler)
+
+
+func _employ(building: Building, from_node: int, job: int) -> int:
+	var settler: Settler = Settler.create(building.player, job, from_node)
+	settler.house = building.id
+	return _register(settler)
+
+
+func _register(settler: Settler) -> int:
+	settler.id = next_settler_id
+	next_settler_id += 1
+	settlers[settler.id] = settler
+	return settler.id
+
+
+## Nächstes über Straßen erreichbares Lager, das die Bedingung erfüllt.
+func _nearest(stores: Array[Building], flag: int, accepts: Callable) -> Building:
+	var best: Building = null
+	var best_ticks: int = 0
+	for building: Building in stores:
+		var ticks: int = network.ticks_between(houses.flag_of(building), flag)
+		if ticks >= 0 and (best == null or ticks < best_ticks) and accepts.call(building):
+			best = building
+			best_ticks = ticks
+	return best
+
+
+## Ist fast niemand mehr frei, ziehen neue Siedler ins Hauptquartier.
+func _welcome_newcomers() -> void:
+	for building: Building in houses.all.values():
+		if houses.def_of(building).headquarters and building.settlers < data.population_min_free:
+			building.settlers += 1
+
+
+#endregion
+#region Wege
+
+
+## Weg über Straßen bis zur Flagge, beginnend am Standort; leer = keiner.
+func _road_route(from: int, target: int) -> PackedInt32Array:
+	var route: PackedInt32Array = PackedInt32Array([from])
+	var here: int = from
+	match map.object_kind[from]:
+		WorldMap.Obj.BUILDING:
+			here = grid.neighbor(from, HexGrid.Dir.SE)
+			route.append(here)
+		WorldMap.Obj.ROAD:
+			var segment: RoadSegment = network.segments[map.object_ref[from]]
+			var index: int = segment.path.find(from)
+			var ahead: PackedInt32Array = segment.path.slice(index)
+			var back: PackedInt32Array = segment.path.slice(0, index + 1)
+			back.reverse()
+			var ticks_ahead: int = network.ticks_between(segment.last(), target)
+			var ticks_back: int = network.ticks_between(segment.first(), target)
+			if ticks_ahead < 0:
+				return PackedInt32Array()
+			route = ahead if ticks_ahead + rules.path_ticks(ahead) < ticks_back + rules.path_ticks(back) else back
+			here = route[route.size() - 1]
+		WorldMap.Obj.FLAG:
+			pass
+		_:
+			return PackedInt32Array()
+	if network.ticks_between(here, target) < 0:
+		return PackedInt32Array()
+	while here != target:
+		var next: RoadSegment = network.segments[network.next_segment(here, target)]
+		var part: PackedInt32Array = next.path.duplicate()
+		if here != next.first():
+			part.reverse()
+		route.append_array(part.slice(1))
+		here = next.other_end(here)
+	return route
+
+
+func _route_to_house(from: int, building: Building) -> PackedInt32Array:
+	var route: PackedInt32Array = _road_route(from, houses.flag_of(building))
+	if not route.is_empty():
+		route.append(building.node)
+	return route
+
+
+func _route_to_segment(from: int, segment: RoadSegment) -> PackedInt32Array:
+	var index: int = segment.path.find(from)
+	var route: PackedInt32Array = PackedInt32Array()
+	if index < 0:
+		var other: PackedInt32Array = _road_route(from, segment.last())
+		route = _road_route(from, segment.first())
+		if route.is_empty():
+			return route
+		index = 0
+		if rules.path_ticks(other) < rules.path_ticks(route):
+			route = other
+			index = segment.path.size() - 1
+	else:
+		route.append(from)
+	while index != segment.middle():
+		index += signi(segment.middle() - index)
+		# Führt der Weg ohnehin über diesen Abschnitt, bleibt er in der Mitte stehen.
+		route.append(segment.path[index])
+	var passes: int = route.find(segment.path[segment.middle()])
+	return route.slice(0, passes + 1)
+
+
+## Ins nächste Lager, notfalls querfeldein.
+func _route_home(settler: Settler) -> PackedInt32Array:
+	var best: PackedInt32Array = PackedInt32Array()
+	var nearest: Building = null
+	for building: Building in houses.all.values():
+		if building.player != settler.player or not houses.is_storage(building):
+			continue
+		if building.node == settler.node():
+			return PackedInt32Array([building.node])
+		if nearest == null or grid.distance(building.node, settler.node()) < grid.distance(nearest.node, settler.node()):
+			nearest = building
+		var route: PackedInt32Array = _route_to_house(settler.node(), building)
+		if not route.is_empty() and (best.is_empty() or rules.path_ticks(route) < rules.path_ticks(best)):
+			best = route
+	if best.is_empty() and nearest != null:
+		best = rules.find_walk(settler.node(), houses.flag_of(nearest))
+		if not best.is_empty():
+			best.append(nearest.node)
+	return best
+
+
+#endregion
+#region Siedler
+
+
+func _step_settler(settler: Settler) -> void:
+	if settler.is_walking():
+		settler.progress += 1
+		if settler.progress < rules.step_ticks(settler.trail[settler.at], settler.trail[settler.at + 1]):
+			return
+		settler.at += 1
+		settler.progress = 0
+		if settler.is_walking():
+			return
+	match settler.task:
+		Settler.Task.TRAVEL:
+			_travel(settler)
+		Settler.Task.HOME:
+			_go_home(settler)
+		Settler.Task.INSIDE:
+			_work_inside(settler, houses.all[settler.house])
+		Settler.Task.OUT:
+			settler.task = Settler.Task.WORK
+			settler.timer = data.level_ticks if settler.job == Settler.Job.LEVELER \
+				else houses.def_of(houses.all[settler.house]).work.work_ticks
+		Settler.Task.WORK:
+			_work_outside(settler, houses.all[settler.house])
+		Settler.Task.BACK:
+			_at_own_flag(settler, houses.all[settler.house])
+		Settler.Task.ENTER:
+			_come_in(settler, houses.all[settler.house])
+
+
+func _travel(settler: Settler) -> void:
+	var route: PackedInt32Array = PackedInt32Array()
+	if settler.house != 0:
+		var building: Building = houses.all[settler.house]
+		if settler.node() == building.node:
+			settler.task = Settler.Task.INSIDE
+			settler.timer = 0
+			return
+		route = _route_to_house(settler.node(), building)
+		if route.is_empty():
+			building.crew = 0
+	else:
+		var segment: RoadSegment = network.segments.get(settler.segment)
+		if segment != null:
+			if settler.node() == segment.path[segment.middle()]:
+				transport.start_carrier(segment, settler)
+				settlers.erase(settler.id)
+				return
+			route = _route_to_segment(settler.node(), segment)
+			if route.is_empty() and settler.job == Settler.Job.PACK_ANIMAL:
+				segment.animal_recruit = 0
+			elif route.is_empty():
+				segment.recruit = 0
+	if route.is_empty():
+		_send_home(settler)
+	else:
+		settler.walk(route, Settler.Task.TRAVEL)
+
+
+func _go_home(settler: Settler) -> void:
+	if settler.timer > 0:
+		settler.timer -= 1
+		return
+	if map.object_kind[settler.node()] == WorldMap.Obj.BUILDING:
+		var building: Building = houses.all[map.object_ref[settler.node()]]
+		if building.player == settler.player and houses.is_storage(building):
+			if settler.job == Settler.Job.PACK_ANIMAL:
+				building.animals += 1
+			else:
+				building.settlers += 1
+			settlers.erase(settler.id)
+			return
+	var route: PackedInt32Array = _route_home(settler)
+	if route.is_empty():
+		settler.timer = LOST_WAIT
+	else:
+		settler.walk(route, Settler.Task.HOME)
+
+
+## Entlässt einen Siedler. Was er in der Hand hat, geht verloren.
+func _send_home(settler: Settler) -> void:
+	if settler.load != Settler.NOTHING:
+		transport.stop_expecting(settler.load_house, settler.load)
+		transport.count_loss(settler.player, settler.load, settler.node())
+		settler.load = Settler.NOTHING
+		settler.load_house = 0
+	settler.house = 0
+	settler.segment = 0
+	settler.timer = 0
+	settler.task = Settler.Task.HOME
+	settler.forget_trail()
+
+
+func _work_inside(settler: Settler, building: Building) -> void:
+	if building.phase == Building.Phase.LEVELING:
+		settler.spot = grid.neighbor(building.node, HexGrid.Dir.E)
+		settler.walk(PackedInt32Array([building.node, settler.spot]), Settler.Task.OUT)
+		return
+	var own: Ware = transport.ware_waiting_for(building)
+	if building.phase == Building.Phase.CONSTRUCTION:
+		if settler.timer > 0 or not _take_material(settler, building):
+			if settler.timer > 0:
+				_build(settler, building)
+			elif own != null:
+				_step_out(settler, building)
+		return
+	var def: GameData.BuildingDef = houses.def_of(building)
+	if def.storage:
+		if own != null or _next_order(settler, building):
+			_step_out(settler, building)
+		return
+	if settler.timer > 0:
+		settler.timer -= 1
+		if settler.timer == 0 and def.work.action == "craft":
+			_produce(settler, def.work.output)
+			_step_out(settler, building)
+		return
+	if own != null:
+		_step_out(settler, building)
+	elif def.work.action != "craft":
+		_look_for_spot(settler, building, def.work)
+	elif building.stock[def.work.input] > 0:
+		building.stock[def.work.input] -= 1
+		transport.used[building.player][def.work.input] += 1
+		settler.timer = def.work.work_ticks
+
+
+func _step_out(settler: Settler, building: Building) -> void:
+	settler.walk(PackedInt32Array([building.node, houses.flag_of(building)]), Settler.Task.BACK)
+
+
+func _produce(settler: Settler, type: int) -> void:
+	settler.load = type
+	settler.load_house = 0
+	transport.created[settler.player][type] += 1
+
+
+## Der Bauarbeiter verbaut eine Ware nach der anderen.
+func _take_material(settler: Settler, building: Building) -> bool:
+	for type: int in data.wares.size():
+		if building.stock[type] > 0:
+			building.stock[type] -= 1
+			building.built_in[type] += 1
+			transport.used[building.player][type] += 1
+			settler.timer = data.build_ticks
+			return true
+	return false
+
+
+func _build(settler: Settler, building: Building) -> void:
+	settler.timer -= 1
+	if settler.timer > 0:
+		return
+	building.steps_done += 1
+	map.touch(building.node)
+	if building.steps_done < houses.total_steps(building):
+		return
+	building.phase = Building.Phase.DONE
+	building.crew = 0
+	_send_home(settler)
+	if houses.is_storage(building):
+		transport.sites_changed()
+	_tell(building, "%s ist fertig" % houses.def_of(building).name, false)
+
+
+## Nimmt den nächsten Auftrag des Lagers in die Hand.
+func _next_order(settler: Settler, building: Building) -> bool:
+	var flag: RoadFlag = network.flags[houses.flag_of(building)]
+	# Plätze freilassen, damit durchlaufende Waren nicht ausgesperrt werden.
+	if building.outbox.is_empty() or flag.wares.size() >= data.source_max_waiting:
+		return false
+	var order: Vector2i = building.outbox.pop_front()
+	if not _can_send(building, order.y):
+		transport.stop_expecting(order.y, order.x)
+		building.stock[order.x] += 1
+		return false
+	settler.load = order.x
+	settler.load_house = order.y
+	return true
+
+
+func _can_send(from: Building, to_house: int) -> bool:
+	return houses.all.has(to_house) and network.ticks_between(houses.flag_of(from), houses.flag_of(houses.all[to_house])) >= 0
+
+
+## An der eigenen Flagge: ablegen und mitnehmen, was dort für das Haus liegt.
+func _at_own_flag(settler: Settler, building: Building) -> void:
+	var flag: RoadFlag = network.flags[houses.flag_of(building)]
+	if settler.load_house != 0 and not _can_send(building, settler.load_house):
+		# Der Empfänger ist weg: Die Ware kommt zurück ins Lager.
+		transport.stop_expecting(settler.load_house, settler.load)
+		settler.load_house = building.id
+		building.coming[settler.load] += 1
+	elif settler.load != Settler.NOTHING:
+		var own: Ware = transport.ware_waiting_for(building)
+		if own == null and not transport.has_room(flag):
+			return
+		var type: int = settler.load
+		var receiver: int = settler.load_house
+		_take_own(settler, building, own)
+		transport.place_ware(type, flag, receiver, _tick)
+	else:
+		_take_own(settler, building, transport.ware_waiting_for(building))
+	settler.walk(PackedInt32Array([flag.node, building.node]), Settler.Task.ENTER)
+
+
+func _take_own(settler: Settler, building: Building, own: Ware) -> void:
+	settler.load = Settler.NOTHING
+	settler.load_house = 0
+	if own != null:
+		settler.load = own.type
+		settler.load_house = building.id
+		transport.pick_up_own(own)
+
+
+func _come_in(settler: Settler, building: Building) -> void:
+	if settler.load != Settler.NOTHING:
+		transport.receive(building, settler.load)
+		settler.load = Settler.NOTHING
+		settler.load_house = 0
+	settler.task = Settler.Task.INSIDE
+	var work: GameData.WorkDef = houses.def_of(building).work
+	settler.timer = work.rest_ticks if work != null and building.phase == Building.Phase.DONE else 0
+
+
+#endregion
+#region Arbeit im Gelände
+
+
+func _look_for_spot(settler: Settler, building: Building, work: GameData.WorkDef) -> void:
+	var ranked: Array[int] = []
+	for node: int in grid.nodes_in_radius(building.node, work.radius):
+		if _is_spot(node, building.player, work.action):
+			var luck: int = SimRng.hash3(_seed + building.id, node, _tick)
+			# Gepflanzt wird verstreut, geerntet möglichst nah.
+			var rank: int = luck % 4096 if work.action == "plant" else grid.distance(building.node, node) * 8 + luck % 16
+			ranked.append(rank << IntHeap.NODE_BITS | node)
+	ranked.sort()
+	for entry: int in ranked.slice(0, SPOT_ATTEMPTS):
+		var node: int = entry & IntHeap.NODE_MASK
+		var path: PackedInt32Array = rules.find_walk(houses.flag_of(building), node)
+		if path.size() < 2:
+			continue
+		building.exhausted = false
+		settler.spot = node
+		var route: PackedInt32Array = PackedInt32Array([building.node])
+		# Er bleibt neben dem Baum oder Fels stehen.
+		route.append_array(path.slice(0, path.size() - 1))
+		settler.walk(route, Settler.Task.OUT)
+		return
+	settler.timer = work.rest_ticks
+	if not building.exhausted:
+		building.exhausted = true
+		_tell(building, "%s findet nichts mehr zu tun" % houses.def_of(building).name, true)
+
+
+func _is_spot(node: int, player: int, action: String) -> bool:
+	match action:
+		"fell":
+			return map.object_kind[node] == WorldMap.Obj.TREE and map.tree_stage(node) == data.tree_stages - 1
+		"quarry":
+			return map.object_kind[node] == WorldMap.Obj.ROCK
+	if map.object_kind[node] != WorldMap.Obj.NONE or map.owner[node] != player or grid.is_edge(node):
+		return false
+	for triangle: int in grid.triangles_around(node):
+		if map.terrain[triangle] != WorldMap.Terrain.MEADOW and map.terrain[triangle] != WorldMap.Terrain.FOREST:
+			return false
+	# Eingänge und Flaggen nicht zuwachsen lassen.
+	for dir: int in HexGrid.DIR_COUNT:
+		if map.object_kind[grid.neighbor(node, dir)] in [WorldMap.Obj.FLAG, WorldMap.Obj.BUILDING, WorldMap.Obj.BUILDING_PART]:
+			return false
+	return true
+
+
+func _work_outside(settler: Settler, building: Building) -> void:
+	if settler.job == Settler.Job.LEVELER:
+		_level(settler, building)
+		return
+	settler.timer -= 1
+	if settler.timer > 0:
+		return
+	var work: GameData.WorkDef = houses.def_of(building).work
+	# Ein anderer kann schneller gewesen sein; dann geht er leer zurück.
+	if _is_spot(settler.spot, building.player, work.action):
+		match work.action:
+			"fell":
+				map.clear_object(settler.spot)
+				_produce(settler, work.output)
+			"quarry":
+				var amount: int = map.rock_amount(settler.spot) - 1
+				if amount == 0:
+					map.clear_object(settler.spot)
+				else:
+					map.set_object(settler.spot, WorldMap.Obj.ROCK, map.object_data[settler.spot] - 1)
+				_produce(settler, work.output)
+			"plant":
+				forest.plant(settler.spot, _tick)
+	var back: PackedInt32Array = settler.trail.slice(1)
+	back.reverse()
+	settler.walk(back, Settler.Task.BACK)
+
+
+## Gleicht die sechs Nachbarn Stufe für Stufe an den Bauplatz an.
+func _level(settler: Settler, building: Building) -> void:
+	var difference: int = map.heights[building.node] - map.heights[settler.spot]
+	if difference != 0 and _may_shift(settler.spot, signi(difference), building):
+		settler.timer -= 1
+		if settler.timer <= 0:
+			map.set_height(settler.spot, map.heights[settler.spot] + signi(difference))
+			settler.timer = data.level_ticks
+		return
+	for dir: int in HexGrid.DIR_COUNT - 1:
+		if grid.neighbor(building.node, dir) == settler.spot:
+			var from: int = settler.spot
+			settler.spot = grid.neighbor(building.node, dir + 1)
+			settler.walk(PackedInt32Array([from, settler.spot]), Settler.Task.OUT)
+			return
+	building.phase = Building.Phase.CONSTRUCTION
+	building.crew = 0
+	map.touch(building.node)
+	_send_home(settler)
+	settler.walk(PackedInt32Array([settler.spot, building.node, houses.flag_of(building)]), Settler.Task.HOME)
+
+
+## Fremde Gebäude bleiben unberührt, und kein Hang wird zu steil für Straßen.
+func _may_shift(node: int, by: int, building: Building) -> bool:
+	if map.object_kind[node] in [WorldMap.Obj.BUILDING, WorldMap.Obj.BUILDING_PART] and map.object_ref[node] != building.id:
+		return false
+	for dir: int in HexGrid.DIR_COUNT:
+		var near: int = grid.neighbor(node, dir)
+		if near != HexGrid.NONE and absi(map.heights[near] - map.heights[node] - by) > data.road_max_step:
+			return false
+	return true
+
+
+#endregion
+
+
+func _tell(building: Building, text: String, is_error: bool) -> void:
+	var notice: Notice = Notice.new()
+	notice.player = building.player
+	notice.node = building.node
+	notice.text = text
+	notice.is_error = is_error
+	notices.append(notice)
+
+
+func to_dict() -> Dictionary:
+	var settler_list: Array[Array] = []
+	for settler: Settler in settlers.values():
+		settler_list.append(settler.to_array())
+	return {"settlers": settler_list, "next_settler_id": next_settler_id, "next_building_id": next_building_id}
+
+
+func restore(source: Dictionary) -> void:
+	next_settler_id = source["next_settler_id"]
+	next_building_id = source["next_building_id"]
+	for entry: Array in source["settlers"]:
+		var settler: Settler = Settler.from_array(entry)
+		settlers[settler.id] = settler
+		if houses.all.has(settler.load_house):
+			houses.all[settler.load_house].coming[settler.load] += 1

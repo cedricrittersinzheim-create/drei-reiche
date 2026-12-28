@@ -19,6 +19,8 @@ var rules: RoadRules
 var flags: Dictionary[int, RoadFlag] = {}
 var segments: Dictionary[int, RoadSegment] = {}
 var next_segment_id: int = 1
+## Ändert sich mit jedem Umbau; Reisende planen dann neu. Wird nicht gespeichert.
+var version: int = 0
 ## Zähler für Tests und Messungen.
 var tables_built: int = 0
 
@@ -46,6 +48,7 @@ func remove_flag(node: int) -> void:
 func add_segment(player: int, path: PackedInt32Array) -> RoadSegment:
 	var segment: RoadSegment = RoadSegment.create(next_segment_id, player, path)
 	next_segment_id += 1
+	version += 1
 	segments[segment.id] = segment
 	segment.measure(rules)
 	flags[segment.first()].segments.append(segment.id)
@@ -59,6 +62,7 @@ func add_segment(player: int, path: PackedInt32Array) -> RoadSegment:
 func remove_segment(id: int) -> void:
 	var segment: RoadSegment = segments[id]
 	segments.erase(id)
+	version += 1
 	for end: int in [segment.first(), segment.last()]:
 		var list: PackedInt32Array = flags[end].segments
 		list.remove_at(list.find(id))
