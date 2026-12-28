@@ -16,7 +16,7 @@ func setup(view: GameView) -> void:
 	add_child(column)
 	column.add_child(UiTheme.label("Transportreihenfolge", 18, UiTheme.OCHRE))
 	var head: HBoxContainer = _row(column)
-	for text: String in ["Ware", "unterwegs", "geliefert"]:
+	for text: String in ["Ware", "im Lager", "unterwegs"]:
 		head.add_child(_cell(text, 13, UiTheme.PAPER_DIM))
 	for position_in_order: int in view.sim.data.wares.size():
 		var row: HBoxContainer = _row(column)
@@ -64,10 +64,13 @@ func _process(delta: float) -> void:
 func refresh() -> void:
 	var transport: Transport = _view.sim.transport
 	var order: PackedInt32Array = transport.transport_order(GameView.PLAYER)
+	var moving: PackedInt32Array = PackedInt32Array()
+	moving.resize(_rows.size())
+	for ware: Ware in transport.wares.values():
+		if ware.player == GameView.PLAYER:
+			moving[ware.type] += 1
 	for i: int in _rows.size():
 		var type: int = order[i]
-		var done: int = transport.delivered[GameView.PLAYER][type]
-		var moving: int = transport.created[GameView.PLAYER][type] - done - transport.lost[GameView.PLAYER][type]
 		(_rows[i].get_child(0) as Label).text = _view.sim.data.wares[type].name
-		(_rows[i].get_child(1) as Label).text = str(moving)
-		(_rows[i].get_child(2) as Label).text = str(done)
+		(_rows[i].get_child(1) as Label).text = str(transport.houses.stored(GameView.PLAYER, type))
+		(_rows[i].get_child(2) as Label).text = str(moving[type])

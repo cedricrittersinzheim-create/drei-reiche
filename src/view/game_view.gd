@@ -3,11 +3,12 @@ extends Node3D
 ## Verbindet Simulation und Darstellung: verteilt Änderungen an die Ansichten
 ## und übersetzt Mauseingaben in Befehle. Ändert die Simulation nie direkt.
 
-enum Tool { NONE, FLAG, BUILDING, DEMOLISH, ROAD, DEV_SOURCE, DEV_SINK }
+enum Tool { NONE, FLAG, BUILDING, DEMOLISH, ROAD }
 
 signal build_mode_changed(active: bool)
 signal tool_changed
 signal hover_changed(node: int)
+signal house_selected
 
 const PLAYER: int = 0
 const CLICK_TOLERANCE: float = 6.0
@@ -29,10 +30,11 @@ var target_reason: int = BuildRules.Reason.OK
 ## Straßenwerkzeug: gewählter Anfang und Verlauf bis zum Zielknoten.
 var road_start: int = HexGrid.NONE
 var road_path: PackedInt32Array = PackedInt32Array()
-## Ware der nächsten Testquelle.
-var source_ware: StringName = &""
+## Angeklicktes eigenes Gebäude; 0 = keins.
+var selected_house: int = 0
 var runner: SimRunner
 
+var _library: AssetLibrary
 var _terrain: TerrainView
 var _objects: ObjectView
 var _overlay: BuildOverlay
@@ -47,6 +49,7 @@ var _grid_strength: float = 0.0
 
 func setup(game: GameSim, visuals: VisualConfig, library: AssetLibrary) -> void:
 	sim = game
+	_library = library
 	space = MapSpace.new(sim.map, sim.data)
 	textures = MapTextures.new(sim.map, sim.vision[PLAYER])
 	_add_light()
@@ -130,6 +133,18 @@ func select_tool(new_tool: int, building: StringName = &"") -> void:
 	_overlay.set_wanted_size(wanted)
 	_update_target()
 	tool_changed.emit()
+
+
+func select_house(id: int) -> void:
+	if selected_house != id:
+		selected_house = id
+		house_selected.emit()
+
+
+func _house_at(node: int) -> int:
+	if sim.map.owner[node] != PLAYER or sim.map.object_kind[node] not in [WorldMap.Obj.BUILDING, WorldMap.Obj.BUILDING_PART]:
+		return 0
+	return sim.map.object_ref[node]
 
 
 func set_reveal_all(enabled: bool) -> void:
@@ -223,16 +238,16 @@ func _update_target() -> void:
 	var allowed: bool = target_reason == BuildRules.Reason.OK
 	if tool == Tool.ROAD:
 		_find_road()
-	elif tool in [Tool.FLAG, Tool.DEV_SOURCE, Tool.DEV_SINK]:
+	elif tool == Tool.FLAG:
 		_preview.show_flag(target_node, allowed)
 	else:
-		var size: int = sim.data.buildings[selected_building].size
-		_preview.show_building(target_node, size, sim.rules.footprint(target_node, size), allowed)
+		var def: GameData.BuildingDef = sim.data.buildings[selected_building]
+		_preview.show_building(target_node, _library.house_key(def), sim.rules.footprint(target_node, def.size), allowed)
 
 
-## Straßen und Testwerkzeuge rasten zuerst auf eine benachbarte Flagge ein.
+## Straßen rasten zuerst auf eine benachbarte Flagge ein.
 func _snap_to_flag() -> bool:
-	if tool not in [Tool.ROAD, Tool.DEV_SOURCE, Tool.DEV_SINK]:
+	if tool != Tool.ROAD:
 		return false
 	for near: int in sim.map.grid.nodes_in_radius(hovered_node, SNAP_RADIUS):
 		if sim.map.object_kind[near] == WorldMap.Obj.FLAG and sim.map.owner[near] == PLAYER:
@@ -268,9 +283,6 @@ func _use_road(with_flags: bool) -> void:
 func _check(node: int) -> int:
 	if tool == Tool.ROAD:
 		return sim.transport.rules.check_end(node, PLAYER)
-	if tool in [Tool.DEV_SOURCE, Tool.DEV_SINK]:
-		var is_flag: bool = sim.map.object_kind[node] == WorldMap.Obj.FLAG and sim.map.owner[node] == PLAYER
-		return BuildRules.Reason.OK if is_flag else BuildRules.Reason.NO_FLAG_SPOT
 	if tool == Tool.FLAG:
 		return sim.rules.check_flag(node, PLAYER)
 	return sim.rules.check_building(node, PLAYER, sim.data.buildings[selected_building].size)
@@ -336,10 +348,8 @@ func _use_tool(shift: bool) -> void:
 			give_order(SimCommand.Kind.DEMOLISH, target_node)
 		Tool.ROAD:
 			_use_road(shift)
-		Tool.DEV_SOURCE:
-			give_order(SimCommand.Kind.DEV_SET_SOURCE, target_node, source_ware)
-		Tool.DEV_SINK:
-			give_order(SimCommand.Kind.DEV_SET_SINK, target_node)
+		Tool.NONE:
+			select_house(_house_at(target_node))
 
 
 func _key(event: InputEvent) -> void:
@@ -353,8 +363,10 @@ func _key(event: InputEvent) -> void:
 		select_tool(Tool.DEMOLISH)
 	elif event.is_action("kamera_start"):
 		camera_rig.look_at_point(start_position())
-	elif event.is_action("abbrechen") and (tool != Tool.NONE or build_mode):
-		if tool != Tool.NONE:
+	elif event.is_action("abbrechen") and (tool != Tool.NONE or build_mode or selected_house != 0):
+		if selected_house != 0:
+			select_house(0)
+		elif tool != Tool.NONE:
 			_step_back()
 		else:
 			set_build_mode(false)

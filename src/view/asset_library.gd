@@ -12,6 +12,12 @@ const PLASTER: Color = Color(0.86, 0.78, 0.62, 0.0)
 const ROOF: Color = Color(0.63, 0.27, 0.16, 0.0)
 const THATCH: Color = Color(0.70, 0.55, 0.28, 0.0)
 
+## Grundmaße der Rohbauten je Baugröße, passend zu den fertigen Häusern.
+const FRAME_SIZE: Dictionary[int, Vector3] = {
+	2: Vector3(1.25, 0.75, 1.05), 3: Vector3(1.9, 1.05, 1.45), 4: Vector3(2.5, 1.35, 1.8),
+	5: Vector3(1.1, 0.75, 0.9), 6: Vector3(2.3, 1.15, 1.5),
+}
+
 var _cache: Dictionary[String, Mesh] = {}
 
 
@@ -20,6 +26,13 @@ func mesh(key: String) -> Mesh:
 		var replacement: Mesh = _load_file(key)
 		_cache[key] = replacement if replacement != null else _placeholder(key)
 	return _cache[key]
+
+
+## Eigenes Modell des Gebäudes, sonst das allgemeine seiner Baugröße.
+func house_key(def: GameData.BuildingDef) -> String:
+	if def.work != null or def.storage:
+		return "house_%s" % def.id
+	return "ghost_%d" % def.size
 
 
 func _load_file(key: String) -> Mesh:
@@ -103,10 +116,44 @@ func _placeholder(key: String) -> Mesh:
 			_house(builder, Vector3(1.9, 1.05, 1.45), 0.95, ROOF, false)
 		"ghost_4":
 			_house(builder, Vector3(2.5, 1.35, 1.8), 1.15, ROOF, true)
+		"house_holzfaeller":
+			_house(builder, Vector3(1.25, 0.75, 1.05), 0.70, THATCH, false)
+			_log_pile(builder, Vector3(-0.95, 0.0, 0.15), 3)
+			_chopping_block(builder, Vector3(0.95, 0.0, 0.55))
+		"house_foerster":
+			_house(builder, Vector3(1.2, 0.75, 1.0), 0.80, Color(0.33, 0.46, 0.22, 0.0), false)
+			_seedbed(builder, Vector3(-1.0, 0.0, 0.2))
+		"house_steinmetz":
+			_house(builder, Vector3(1.2, 0.7, 1.0), 0.60, Color(0.48, 0.47, 0.50, 0.0), false)
+			_block_pile(builder, Vector3(-0.98, 0.0, 0.25))
+		"house_saegewerk":
+			_house(builder, Vector3(1.9, 1.05, 1.45), 0.95, ROOF, false)
+			_saw_bench(builder, Vector3(-1.35, 0.0, 0.55))
+			_log_pile(builder, Vector3(1.35, 0.0, -0.25), 3)
+		"house_lagerhaus":
+			_house(builder, Vector3(2.1, 1.25, 1.5), 0.80, WOOD_LIGHT, false)
+			_crates(builder, Vector3(-1.4, 0.0, 0.45))
+		"house_hauptquartier":
+			_headquarters(builder)
+		"person_level":
+			_person(builder, WOOD, "shovel")
+		"person_build":
+			_person(builder, Color(0.80, 0.66, 0.30, 0.0), "hammer")
+		"person_fell":
+			_person(builder, Color(0.62, 0.20, 0.13, 0.0), "axe")
+		"person_plant":
+			_person(builder, Color(0.25, 0.42, 0.20, 0.0), "shovel")
+		"person_quarry":
+			_person(builder, Color(0.46, 0.46, 0.50, 0.0), "pick")
+		"person_craft":
+			_person(builder, Color(0.30, 0.36, 0.48, 0.0), "")
 		"ghost_5":
 			_mine(builder)
 		"ghost_6":
 			_harbor(builder)
+		"frame_2_1", "frame_2_2", "frame_2_3", "frame_3_1", "frame_3_2", "frame_3_3", "frame_4_1", "frame_4_2", "frame_4_3", \
+		"frame_5_1", "frame_5_2", "frame_5_3", "frame_6_1", "frame_6_2", "frame_6_3":
+			_frame(builder, FRAME_SIZE[int(key[6])], int(key[8]))
 		_:
 			push_error("Unbekannte Modellkennung: " + key)
 	return builder.build()
@@ -218,6 +265,110 @@ func _carrier(b: MeshBuilder) -> void:
 	b.blob(Vector3(0.0, 0.62, 0.0), Vector3(0.105, 0.115, 0.105), 1, 0.0, 1, skin, skin, false)
 	b.cone(Vector3(0.0, 0.67, 0.0), 0.05, 0.19, 0.17, 8, THATCH, THATCH)
 	b.cone(Vector3(0.0, 0.71, 0.0), 0.10, 0.11, 0.05, 8, THATCH, THATCH)
+
+
+## Handwerker: Kittel in Spielerfarbe, Hut und Werkzeug je Beruf.
+func _person(b: MeshBuilder, hat: Color, tool: String) -> void:
+	_carrier(b)
+	b.cone(Vector3(0.0, 0.665, 0.0), 0.055, 0.21, 0.18, 8, hat, hat)
+	b.cone(Vector3(0.0, 0.715, 0.0), 0.13, 0.13, 0.06, 8, hat, hat)
+	if tool.is_empty():
+		return
+	var metal: Color = Color(0.62, 0.65, 0.70, 0.0)
+	b.box(Vector3(0.22, 0.46, 0.16), Vector3(0.035, 0.62, 0.035), WOOD_LIGHT)
+	match tool:
+		"axe":
+			b.box(Vector3(0.22, 0.72, 0.21), Vector3(0.035, 0.14, 0.13), metal)
+		"hammer":
+			b.box(Vector3(0.22, 0.76, 0.16), Vector3(0.09, 0.09, 0.19), metal)
+		"pick":
+			b.box(Vector3(0.22, 0.75, 0.16), Vector3(0.04, 0.05, 0.36), metal)
+		"shovel":
+			b.box(Vector3(0.22, 0.12, 0.16), Vector3(0.14, 0.17, 0.03), metal)
+
+
+## Rohbau: 1 Fundament, 2 Fachwerk mit halben Wänden, 3 Wände und Dachstuhl.
+func _frame(b: MeshBuilder, size: Vector3, stage: int) -> void:
+	b.box(Vector3.ZERO, Vector3(size.x + 0.14, 0.42, size.z + 0.14), STONE)
+	if stage == 1:
+		return
+	for x: float in [-0.5, 0.0, 0.5]:
+		for z: float in [-0.5, 0.5]:
+			b.box(Vector3(x * size.x, size.y * 0.5 + 0.2, z * size.z), Vector3(0.09, size.y, 0.09), WOOD)
+	for z: float in [-0.5, 0.5]:
+		b.box(Vector3(0.0, size.y + 0.2, z * size.z), Vector3(size.x + 0.1, 0.09, 0.09), WOOD_LIGHT)
+	var wall: float = size.y * (0.45 if stage == 2 else 1.0)
+	b.box(Vector3(0.0, wall * 0.5 + 0.2, 0.0), Vector3(size.x * 0.97, wall, size.z * 0.97), PLASTER)
+	# Gerüst an der Seite
+	for z: float in [-0.35, 0.35]:
+		b.box(Vector3(-size.x * 0.5 - 0.32, size.y * 0.5 + 0.2, z * size.z), Vector3(0.06, size.y + 0.5, 0.06), WOOD_LIGHT)
+	b.box(Vector3(-size.x * 0.5 - 0.2, size.y * 0.75, 0.0), Vector3(0.34, 0.05, size.z * 0.9), WOOD_LIGHT)
+	if stage == 3:
+		var rise: float = size.z * 0.42
+		for i: int in 4:
+			var x: float = (i / 3.0 - 0.5) * size.x
+			for side: float in [-1.0, 1.0]:
+				var lean: Basis = Basis(Vector3.RIGHT, side * atan2(rise, size.z * 0.5))
+				b.transform = Transform3D(lean, Vector3(x, size.y + 0.22 + rise * 0.5, side * size.z * 0.25))
+				b.box(Vector3.ZERO, Vector3(0.08, 0.08, Vector2(rise, size.z * 0.5).length()), WOOD)
+		b.transform = Transform3D.IDENTITY
+		b.box(Vector3(0.0, size.y + 0.22 + rise, 0.0), Vector3(size.x + 0.1, 0.09, 0.09), WOOD_LIGHT)
+
+
+func _headquarters(b: MeshBuilder) -> void:
+	_house(b, Vector3(2.6, 1.55, 1.9), 1.25, ROOF, true)
+	_crates(b, Vector3(1.75, 0.0, 0.55))
+	# Banner in Spielerfarbe am Turm und über dem Tor
+	b.box(Vector3(-1.3, 3.75, 0.2), Vector3(0.06, 1.1, 0.06), WOOD)
+	b.team = true
+	b.box(Vector3(-0.98, 4.05, 0.2), Vector3(0.60, 0.40, 0.04), Color(1, 1, 1, 0))
+	b.box(Vector3(-0.35, 1.05, 1.02), Vector3(0.36, 0.72, 0.04), Color(1, 1, 1, 0))
+	b.team = false
+
+
+func _log_pile(b: MeshBuilder, at: Vector3, rows: int) -> void:
+	for row: int in rows:
+		for i: int in rows - row:
+			var z: float = (i - (rows - row - 1) * 0.5) * 0.21
+			b.transform = Transform3D(Basis(Vector3.BACK, PI * 0.5), at + Vector3(0.38, 0.10 + row * 0.18, z))
+			b.cone(Vector3.ZERO, 0.76, 0.10, 0.095, 7, WOOD, WOOD_LIGHT)
+	b.transform = Transform3D.IDENTITY
+
+
+func _chopping_block(b: MeshBuilder, at: Vector3) -> void:
+	b.cone(at, 0.24, 0.17, 0.16, 8, WOOD, WOOD_LIGHT)
+	b.box(at + Vector3(0.03, 0.42, 0.0), Vector3(0.035, 0.40, 0.035), WOOD_LIGHT)
+	b.box(at + Vector3(0.03, 0.27, 0.05), Vector3(0.035, 0.12, 0.14), Color(0.62, 0.65, 0.70, 0.0))
+
+
+func _seedbed(b: MeshBuilder, at: Vector3) -> void:
+	b.box(at + Vector3(0.0, 0.03, 0.0), Vector3(0.62, 0.14, 0.95), Color(0.36, 0.26, 0.17, 0.0))
+	for i: int in 6:
+		var place: Vector3 = at + Vector3(-0.16 + 0.32 * (i % 2), 0.08, -0.32 + 0.32 * (i / 2))
+		b.cone(place, 0.28, 0.09, 0.0, 6, Color(0.23, 0.40, 0.20, 0.0), Color(0.42, 0.60, 0.32, 0.4))
+
+
+func _block_pile(b: MeshBuilder, at: Vector3) -> void:
+	var light: Color = Color(0.72, 0.70, 0.66, 0.0)
+	for i: int in 3:
+		b.box(at + Vector3(0.0, 0.14, -0.36 + 0.36 * i), Vector3(0.42, 0.28, 0.30), light * (1.0 - 0.06 * i))
+	b.box(at + Vector3(0.0, 0.40, -0.16), Vector3(0.40, 0.24, 0.30), light)
+
+
+func _saw_bench(b: MeshBuilder, at: Vector3) -> void:
+	for x: float in [-0.35, 0.35]:
+		b.box(at + Vector3(x, 0.20, 0.0), Vector3(0.07, 0.40, 0.42), WOOD)
+	b.box(at + Vector3(0.0, 0.42, 0.0), Vector3(0.95, 0.06, 0.40), WOOD_LIGHT)
+	b.box(at + Vector3(0.05, 0.58, 0.0), Vector3(0.50, 0.26, 0.02), Color(0.62, 0.65, 0.70, 0.0))
+	for i: int in 3:
+		b.box(at + Vector3(0.05, 0.05 + 0.07 * i, 0.62), Vector3(0.95, 0.05, 0.36), Color(0.80, 0.61, 0.36, 0.0) * (1.0 - 0.06 * i))
+
+
+func _crates(b: MeshBuilder, at: Vector3) -> void:
+	b.box(at + Vector3(0.0, 0.22, 0.0), Vector3(0.46, 0.44, 0.46), WOOD_LIGHT)
+	b.box(at + Vector3(0.05, 0.17, 0.50), Vector3(0.36, 0.34, 0.36), WOOD_LIGHT)
+	b.box(at + Vector3(0.0, 0.58, 0.0), Vector3(0.32, 0.28, 0.32), WOOD_LIGHT)
+	b.box(at + Vector3(0.0, 0.22, 0.0), Vector3(0.49, 0.06, 0.49), WOOD)
 
 
 func _donkey(b: MeshBuilder) -> void:

@@ -44,6 +44,8 @@ var _performance: Label
 var _developer: PanelContainer
 var _transport: TransportPanel
 var _transport_toggle: Button
+var _house: HousePanel
+var _stock: Label
 var _active_tab: int = BuildRules.BuildClass.SMALL
 
 
@@ -62,6 +64,7 @@ func setup(view: GameView, runner: SimRunner, visuals: VisualConfig) -> void:
 	_create_performance()
 	_create_developer_panel()
 	_create_transport_panel()
+	_create_house_panel()
 	_view.build_mode_changed.connect(_on_build_mode_changed)
 	_view.tool_changed.connect(_on_tool_changed)
 	_show_tab(_active_tab)
@@ -100,6 +103,11 @@ func _create_top_bar() -> void:
 	_clock.mouse_filter = Control.MOUSE_FILTER_STOP
 	row.add_child(_clock)
 	row.add_child(VSeparator.new())
+	_stock = UiTheme.label("", 15)
+	_stock.tooltip_text = "Vorrat in deinen Lagern und freie Siedler"
+	_stock.mouse_filter = Control.MOUSE_FILTER_STOP
+	row.add_child(_stock)
+	row.add_child(VSeparator.new())
 	var save_button: Button = UiTheme.button("Speichern", func() -> void: save_requested.emit())
 	save_button.tooltip_text = "Schnellspeichern (F5)"
 	row.add_child(save_button)
@@ -121,7 +129,7 @@ func _create_build_panel() -> void:
 	var tools: HBoxContainer = HBoxContainer.new()
 	column.add_child(tools)
 	for entry: Array in [[GameView.Tool.ROAD, "Straße", "Straße bauen (R)"], [GameView.Tool.FLAG, "Flagge", "Flagge setzen (F)"],
-			[GameView.Tool.DEMOLISH, "Abriss", "Straße, Flagge oder Baustelle entfernen (X)"]]:
+			[GameView.Tool.DEMOLISH, "Abriss", "Straße, Flagge oder Gebäude entfernen (X)"]]:
 		var kind: int = entry[0]
 		var button: Button = UiTheme.button(str(entry[1]), func() -> void:
 			_view.select_tool(GameView.Tool.NONE if _view.tool == kind else kind))
@@ -221,15 +229,13 @@ func _on_tool_changed() -> void:
 	match _view.tool:
 		GameView.Tool.BUILDING:
 			_description.text = _view.sim.data.buildings[_view.selected_building].description \
-				+ "\nLinksklick steckt den Bauplatz ab, Rechtsklick bricht ab. Errichtet wird ab Meilenstein 3."
+				+ "\nLinksklick steckt den Bauplatz ab, Rechtsklick bricht ab. Gebaut wird, sobald eine Straße zum Lager führt."
 		GameView.Tool.FLAG:
 			_description.text = "Flaggen brauchen mindestens zwei Kanten Abstand. Auf einer Straße teilen sie den Abschnitt: Mehr Träger, mehr Durchsatz."
 		GameView.Tool.ROAD:
 			_description.text = "Klicke Anfang und Ende an; der Weg wird gesucht. Mit Umschalt entstehen Flaggen entlang der Straße. Rechtsklick bricht ab."
-		GameView.Tool.DEV_SOURCE, GameView.Tool.DEV_SINK:
-			_description.text = "Testaufbau bis Meilenstein 3: Klicke eine eigene Flagge an."
 		GameView.Tool.DEMOLISH:
-			_description.text = "Entfernt Straßen, Flaggen und Baustellen. Mit der Flagge fallen ihre Straßen und das angeschlossene Gebäude. Getragene Waren gehen verloren."
+			_description.text = "Entfernt Straßen, Flaggen und Gebäude. Mit der Flagge fallen ihre Straßen und das angeschlossene Gebäude. Getragene und eingelagerte Waren gehen verloren."
 		_:
 			_description.text = "Wähle ein Gebäude. Die Symbole auf der Karte zeigen, was wo passt."
 
@@ -310,19 +316,6 @@ func _create_developer_panel() -> void:
 		_view.give_order(SimCommand.Kind.DEV_ADD_SCOUT, _view.space.nearest_node(target.x, target.z))))
 	column.add_child(UiTheme.button("Testspäher entfernen", func() -> void:
 		_view.give_order(SimCommand.Kind.DEV_REMOVE_SCOUTS, 0)))
-	column.add_child(UiTheme.label("Testaufbau für Waren", 14, UiTheme.PAPER_DIM))
-	var row: HBoxContainer = HBoxContainer.new()
-	column.add_child(row)
-	var choice: OptionButton = OptionButton.new()
-	choice.focus_mode = Control.FOCUS_NONE
-	for def: GameData.WareDef in _view.sim.data.wares:
-		choice.add_item(def.name)
-	var choose: Callable = func(index: int) -> void: _view.source_ware = _view.sim.data.wares[index].id
-	choice.item_selected.connect(choose)
-	choose.call(0)
-	row.add_child(choice)
-	row.add_child(UiTheme.button("Quelle setzen", func() -> void: _view.select_tool(GameView.Tool.DEV_SOURCE)))
-	row.add_child(UiTheme.button("Abnehmer setzen", func() -> void: _view.select_tool(GameView.Tool.DEV_SINK)))
 	_developer.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 12)
 	_developer.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_developer.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -337,6 +330,12 @@ func _create_transport_panel() -> void:
 	_transport.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_transport.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_transport.visible = false
+
+
+func _create_house_panel() -> void:
+	_house = HousePanel.new()
+	_root.add_child(_house)
+	_house.setup(_view)
 
 
 func _toggle_transport() -> void:
@@ -356,12 +355,25 @@ func _process(_delta: float) -> void:
 	for event: GameSim.SimEvent in _view.sim.take_events():
 		if event.player == GameView.PLAYER:
 			show_message(event.text, event.is_error)
+	_update_stock()
 	_update_tooltip()
 	if _performance.visible:
 		_performance.text = "%d Bilder/s   Qualitätsstufe %d von %d   Takt %.2f ms   Zeichenaufrufe %d   Dreiecke %d Tsd." % [
 			Engine.get_frames_per_second(), QualityGovernor.LEVELS.size() - _view.quality.level, QualityGovernor.LEVELS.size(), _runner.last_step_usec / 1000.0,
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000]
+
+
+func _update_stock() -> void:
+	var houses: Houses = _view.sim.transport.houses
+	var parts: PackedStringArray = PackedStringArray()
+	for id: StringName in [&"staemme", &"bretter", &"steine"] as Array[StringName]:
+		var type: int = _view.sim.data.ware_index(id)
+		parts.append("%s %d" % [_view.sim.data.wares[type].name, houses.stored(GameView.PLAYER, type)])
+	parts.append("Freie Siedler %d" % houses.free_settlers(GameView.PLAYER))
+	var text: String = "   ".join(parts)
+	if _stock.text != text:
+		_stock.text = text
 
 
 func _update_tooltip() -> void:
@@ -410,9 +422,12 @@ func _describe_node(node: int) -> String:
 			return _describe_flag(sim.transport.network.flags[node])
 		WorldMap.Obj.ROAD:
 			var segment: RoadSegment = sim.transport.network.segments[sim.map.object_ref[node]]
+			if segment.carriers.is_empty():
+				return "Straße, Träger ist unterwegs" if segment.recruit != 0 else "Straße ohne Träger: keine Verbindung zum Lager oder niemand frei"
 			return "Straße mit Träger" + (" und Lasttier" if segment.carriers.size() > 1 else "")
 		WorldMap.Obj.BUILDING, WorldMap.Obj.BUILDING_PART:
-			return "Bauplatz: %s" % sim.data.buildings[sim.buildings[sim.map.object_ref[node]].type].name
+			var building: Building = sim.buildings[sim.map.object_ref[node]]
+			return "%s%s" % ["" if building.phase == Building.Phase.DONE else "Baustelle: ", sim.data.buildings[building.type].name]
 	if sim.map.owner[node] != GameView.PLAYER:
 		return "Außerhalb deines Gebiets"
 	return CLASS_TEXT[sim.rules.classes[node]]

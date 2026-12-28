@@ -6,8 +6,8 @@ Nach jedem Meilenstein: Bericht, dann auf „Weiter“ warten.
 |---|---|---|
 | M1 | Gelände, Bauklassen, Kamera, Bauvorschau | **fertig** |
 | M2 | Flaggen, Straßen, Träger, einzelne Waren, Staus | **fertig** |
-| M3 | Hauptquartier, Bauphasen, Holz- und Steinkette | offen, als Nächstes |
-| M4 | Nahrung, Bergbau, Metall, Werkzeuge, Geologen | offen |
+| M3 | Hauptquartier, Bauphasen, Holz- und Steinkette | **fertig** |
+| M4 | Nahrung, Bergbau, Metall, Werkzeuge, Geologen | offen, als Nächstes |
 | M5 | Militär, Gebiet, Kampf, Sieg | offen |
 | M6 | KI, vollständige Partie | offen |
 | M7 | Drei Völker, Hafen und Schiffe | offen |
@@ -38,17 +38,22 @@ Nach jedem Meilenstein: Bericht, dann auf „Weiter“ warten.
 - [x] Testaufbau mit Quelle und Abnehmer als Entwicklerwerkzeug (F4), bis M3 das Hauptquartier bringt
 - [x] Tests: Warenerhalt, Staus, Wegänderungen, Speichern unterwegs, Umwandlung alter Spielstände
 
-## M3: geplant
+## M3: erledigt
 
-- [ ] Hauptquartier mit Lager; ersetzt festes Startgebiet, Testquelle und Testabnehmer
-- [ ] Siedler kommen aus dem Hauptquartier und laufen über Straßen; Träger erscheinen nicht mehr an der Flagge
-- [ ] Baustellen bestellen Bretter und Steine, Planierer und Bauarbeiter, sichtbare Bauphasen
-- [ ] Holzfäller, Förster, Sägewerk, Steinmetz
-- [ ] Waren ohne Abnehmer gehen ins Lager statt verloren
+- [x] Hauptquartier mit Lager; steht von Anfang an im Startgebiet, ersetzt Testquelle und Testabnehmer im Spiel
+- [x] Siedler kommen aus dem Hauptquartier und laufen über Straßen; Träger erscheinen nicht mehr an der Flagge
+- [x] Baustellen bestellen Bretter und Steine, Planierer und Bauarbeiter, sichtbare Bauphasen
+- [x] Holzfäller, Förster, Sägewerk, Steinmetz
+- [x] Waren ohne Abnehmer gehen ins Lager statt verloren
+- [x] Neue Siedler ziehen zu, wenn kaum jemand frei ist; Heimweg notfalls querfeldein
+- [x] Lagerhaus als zweites Lager, Gebäudefenster, Vorratsanzeige
+- [x] Tests: Waren- und Menschenbilanz, Bau, Produktion, Abriss in jeder Phase, Speichern, Umwandlung alter Stände
 
 ## Vorgemerkt
 
-- M3: Planieren über `WorldMap.set_height()`; Gehzeiten der Straßen rechnen sich dabei bereits nach.
+- M4: Neue Berufe brauchen Werkzeug; bisher kann jeder freie Siedler jeden Beruf.
+- M4: Bestandsgrenzen und Verteilung der Waren auf Betriebe einstellbar machen.
+- M5: Startgebiet und Sicht an das Hauptquartier koppeln, sobald Gebäude Gebiet halten und verlieren können.
 - M4: Vorkommen je Bergknoten in Kartenerzeugung und Spielstand.
 - M5: Gegnerische Gebäude im erkundeten Gebiet mit letztem bekannten Stand zeigen.
 - M7: Karte mit Fluss für das Wüstenvolk.

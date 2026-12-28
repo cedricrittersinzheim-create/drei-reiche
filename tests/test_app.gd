@@ -67,6 +67,16 @@ func _click(node: int, button: MouseButton, shift: bool = false) -> void:
 	await _ticks(2)
 
 
+## Freier Bauplatz abseits der Mitte.
+func _free_site(size: int) -> int:
+	var sim: GameSim = _main.view.sim
+	for radius: int in range(4, 8):
+		for node: int in sim.map.grid.ring(sim.map.starts[0], radius):
+			if sim.rules.check_building(node, 0, size) == BuildRules.Reason.OK:
+				return node
+	return HexGrid.NONE
+
+
 func test_menu_starts_and_game_opens() -> void:
 	await _open()
 	check(_main.view != null and _main.hud != null, "Spiel und Oberfläche vorhanden")
@@ -93,16 +103,19 @@ func test_build_and_demolish_with_mouse_and_keys() -> void:
 	await _open()
 	var view: GameView = _main.view
 	var sim: GameSim = view.sim
-	var node: int = sim.map.starts[0]
+	var node: int = _free_site(BuildRules.BuildClass.MEDIUM)
 	await _key(KEY_SPACE)
 	check(view.build_mode, "Leertaste öffnet den Baumodus")
 	view.select_tool(GameView.Tool.BUILDING, &"saegewerk")
 	await _click(node, MOUSE_BUTTON_LEFT)
-	check_eq(sim.buildings.size(), 1, "Linksklick steckt ein Gebäude ab")
+	check_eq(sim.buildings.size(), 3, "Linksklick steckt ein Gebäude ab")
 	check_eq(sim.map.object_kind[node], WorldMap.Obj.BUILDING, "Gebäude steht am gezeigten Knoten")
 	await _click(node, MOUSE_BUTTON_RIGHT)
 	check_eq(view.tool, GameView.Tool.NONE, "Rechtsklick legt das Werkzeug weg")
-	var far: int = node + 5
+	var far: int = HexGrid.NONE
+	for near: int in sim.map.grid.nodes_in_radius(sim.map.starts[0], 6):
+		if sim.map.grid.distance(near, node) > 4 and sim.rules.check_flag(near, 0) == BuildRules.Reason.OK:
+			far = near
 	await _key(KEY_F)
 	await _click(far, MOUSE_BUTTON_LEFT)
 	check_eq(sim.map.object_kind[far], WorldMap.Obj.FLAG, "Flagge gesetzt")
@@ -110,7 +123,7 @@ func test_build_and_demolish_with_mouse_and_keys() -> void:
 	await _click(far, MOUSE_BUTTON_LEFT)
 	await _click(node, MOUSE_BUTTON_LEFT)
 	check_eq(sim.map.object_kind[far], WorldMap.Obj.NONE, "Flagge abgerissen")
-	check_eq(sim.buildings.size(), 0, "Baustelle abgerissen")
+	check_eq(sim.buildings.size(), 2, "Baustelle abgerissen")
 	await _key(KEY_ESCAPE)
 	await _key(KEY_ESCAPE)
 	check(not view.build_mode, "Escape verlässt Werkzeug und Baumodus")
@@ -122,7 +135,7 @@ func test_build_road_and_run_goods_with_mouse_and_keys() -> void:
 	var view: GameView = _main.view
 	var sim: GameSim = view.sim
 	var network: RoadNetwork = sim.transport.network
-	var start: int = sim.map.starts[0]
+	var start: int = sim.map.grid.neighbor(sim.map.starts[0], HexGrid.Dir.SE)
 	await _key(KEY_R)
 	check(view.build_mode and view.tool == GameView.Tool.ROAD, "R wählt das Straßenwerkzeug")
 	await _click(start, MOUSE_BUTTON_LEFT)
@@ -143,22 +156,86 @@ func test_build_road_and_run_goods_with_mouse_and_keys() -> void:
 	await _click(start, MOUSE_BUTTON_LEFT)
 	await _click(start - 4, MOUSE_BUTTON_LEFT, true)
 	check_eq(network.segments.size(), before + 2, "Umschalt setzt Flaggen entlang der Straße")
-	view.select_tool(GameView.Tool.DEV_SINK)
-	await _click(start - 4, MOUSE_BUTTON_LEFT)
-	view.select_tool(GameView.Tool.DEV_SOURCE)
-	await _click(start + 4, MOUSE_BUTTON_LEFT)
+	view.give_order(SimCommand.Kind.DEV_SET_SINK, start - 4)
+	view.give_order(SimCommand.Kind.DEV_SET_SOURCE, start + 4, &"staemme")
 	await _key(KEY_T)
-	for i: int in 900:
+	for i: int in 1800:
 		sim.step()
+	_main.runner.speed = 0
 	await _frames(2)
 	check(sim.transport.delivered[0][0] > 0, "Waren kommen an")
 	var visible_wares: int = view._traffic.drawn("ware_staemme")
-	check_eq(visible_wares, sim.transport.wares.size(), "Jede Ware ist zu sehen")
-	check_eq(view._traffic.drawn("carrier"), network.segments.size(), "Je Abschnitt ein Träger")
+	var in_hand: int = 0
+	var walking: int = 0
+	for settler: Settler in sim.economy.settlers.values():
+		if settler.player == 0 and settler.task != Settler.Task.INSIDE:
+			walking += 1
+			in_hand += 1 if settler.load != Settler.NOTHING else 0
+	check_eq(visible_wares, sim.transport.wares.size() + in_hand, "Jede Ware ist zu sehen")
+	check_eq(view._traffic.drawn("carrier"), network.segments.size() + walking, "Je Abschnitt ein Träger, dazu wer unterwegs ist")
+	_main.runner.speed = 1
 	await _key(KEY_X)
 	await _click(start + 2, MOUSE_BUTTON_LEFT)
 	check(not network.flags[start + 4].segments.size() > 1, "Straße mit der Maus abgerissen")
 	await _close()
+
+
+## Der ganze Ablauf eines Spielers: abstecken, anschließen, zusehen, nachsehen.
+func test_construct_a_woodcutter_and_inspect_it() -> void:
+	await _open()
+	var view: GameView = _main.view
+	var sim: GameSim = view.sim
+	var panel: HousePanel = _main.find_children("*", "HousePanel", true, false)[0]
+	check(not panel.visible, "Anfangs kein Gebäudefenster")
+	await _click(sim.map.starts[0], MOUSE_BUTTON_LEFT)
+	check(panel.visible and panel._title.text == "Hauptquartier", "Klick zeigt das Hauptquartier")
+	check(panel._wares.text.contains("Bretter: 24") and not panel._demolish.visible, "Bestand, aber kein Abriss")
+	await _frames(2)
+	check(panel.get_viewport_rect().encloses(panel.get_global_rect()), "Fenster liegt ganz im Bild")
+	await _key(KEY_ESCAPE)
+	check(not panel.visible, "Escape schließt das Fenster")
+	var node: int = _free_site(BuildRules.BuildClass.SMALL)
+	view.select_tool(GameView.Tool.BUILDING, &"holzfaeller")
+	await _click(node, MOUSE_BUTTON_LEFT)
+	var site: Building = sim.buildings[sim.map.object_ref[node]]
+	check(HousePanel.status_text(sim, site).contains("Keine Straße"), "Hinweis auf fehlende Straße")
+	await _key(KEY_R)
+	await _click(sim.transport.houses.flag_of(sim.buildings.values()[0]), MOUSE_BUTTON_LEFT)
+	await _click(sim.transport.houses.flag_of(site), MOUSE_BUTTON_LEFT, true)
+	await _key(KEY_SPACE)
+	var seen_builder: bool = false
+	var seen_text: Dictionary[String, bool] = {}
+	for i: int in 300:
+		if site.phase == Building.Phase.DONE:
+			break
+		for k: int in 20:
+			sim.step()
+		await _frames(1)
+		seen_builder = seen_builder or view._traffic.drawn("person_build") > 0
+		seen_text[HousePanel.status_text(sim, site).get_slice(" ", 0)] = true
+	check_eq(site.phase, Building.Phase.DONE, "Fertig gebaut")
+	check(seen_builder, "Bauarbeiter war zu sehen")
+	check(seen_text.has("Bauarbeiter") and seen_text.has("Im"), "Zustandstexte %s" % [seen_text.keys()])
+	await _click(node, MOUSE_BUTTON_LEFT)
+	check(panel.visible and panel._title.text == "Holzfäller", "Fenster des Holzfällers")
+	panel._demolish.pressed.emit()
+	await _ticks(2)
+	await _frames(20)
+	check(not sim.buildings.has(site.id), "Abriss aus dem Fenster")
+	check(not panel.visible, "Fenster schließt mit dem Gebäude")
+	await _close()
+
+
+## Jedes Gebäude hat in jeder Bauphase ein Modell.
+func test_every_building_has_models() -> void:
+	var library: AssetLibrary = AssetLibrary.new()
+	var data: GameData = GameData.load_default()
+	for def: GameData.BuildingDef in data.buildings.values():
+		check(library.mesh(library.house_key(def)).get_surface_count() > 0, "Modell %s" % def.id)
+		for stage: int in [1, 2, 3]:
+			check(library.mesh("frame_%d_%d" % [def.size, stage]).get_surface_count() > 0, "Rohbau %s" % def.id)
+		if def.work != null:
+			check(library.mesh("person_%s" % def.work.action).get_surface_count() > 0, "Figur %s" % def.work.worker)
 
 
 func test_transport_panel_changes_the_order() -> void:
@@ -199,7 +276,7 @@ func test_pause_speed_and_quicksave() -> void:
 	var frozen: int = _main.view.sim.tick
 	await _frames(10)
 	check_eq(_main.view.sim.tick, frozen, "Pause hält die Simulation an")
-	_main.view.give_order(SimCommand.Kind.PLACE_FLAG, _main.view.sim.map.starts[0])
+	_main.view.give_order(SimCommand.Kind.PLACE_FLAG, _main.view.sim.map.starts[0] + 3)
 	await _key(KEY_F5)
 	var saved: String = _main.view.sim.checksum()
 	await _key(KEY_3)

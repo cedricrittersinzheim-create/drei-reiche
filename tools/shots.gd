@@ -1,7 +1,7 @@
 extends SceneTree
 ## Startet das echte Spiel, bedient es über Eingabeereignisse und legt Bilder ab.
 ## Aufruf: godot --path . -s tools/shots.gd -- Zielordner [Szene ...]
-## Szenen: menue uebersicht baumodus vorschau strasse waren nebel nah
+## Szenen: menue uebersicht baumodus vorschau strasse waren bauen siedlung nebel nah
 
 var _main: Main
 var _folder: String
@@ -16,7 +16,7 @@ func _run() -> void:
 	_folder = arguments[0]
 	var scenes: PackedStringArray = arguments.slice(1)
 	if scenes.is_empty():
-		scenes = ["menue", "uebersicht", "baumodus", "vorschau", "strasse", "waren", "nebel", "nah"]
+		scenes = ["menue", "uebersicht", "baumodus", "vorschau", "strasse", "waren", "bauen", "siedlung", "nebel", "nah"]
 	_main = (load("res://src/app/main.tscn") as PackedScene).instantiate()
 	root.add_child(_main)
 	await _frames(3)
@@ -62,13 +62,21 @@ func _scene(scene: String) -> void:
 			_press(KEY_R)
 			rig.distance = 24.0
 			rig.snap()
-			var start: int = _main.view.sim.map.starts[0]
+			var start: int = _hq_flag()
 			_main.view.road_start = start
 			_move_mouse(rig.camera.unproject_position(_main.view.space.node_position(start + 6)))
 		"waren":
 			await _trade_network()
 			rig.distance = 15.0
 			_press(KEY_T)
+		"bauen":
+			_settlement(1500)
+			rig.distance = 19.0
+			_main.view.select_house(4)
+		"siedlung":
+			_settlement(12000)
+			rig.distance = 24.0
+			_main.view.select_house(1)
 		"nebel":
 			var start: int = _main.view.sim.map.starts[0]
 			_main.view.give_order(SimCommand.Kind.DEV_ADD_SCOUT, start + 14)
@@ -85,10 +93,33 @@ func _scene(scene: String) -> void:
 		_main.view.textures.animate(0.1)
 
 
+func _hq_flag() -> int:
+	return _main.view.sim.map.grid.neighbor(_main.view.sim.map.starts[0], HexGrid.Dir.SE)
+
+
+## Die ersten Betriebe, mit Straßen am Hauptquartier, einige Zeit alt.
+func _settlement(ticks: int) -> void:
+	var sim: GameSim = _main.view.sim
+	for id: StringName in [&"holzfaeller", &"foerster", &"saegewerk", &"steinmetz", &"lagerhaus"] as Array[StringName]:
+		for node: int in sim.map.grid.nodes_in_radius(sim.map.starts[0], 7):
+			var door: int = sim.map.grid.neighbor(node, HexGrid.Dir.SE)
+			if sim.map.grid.distance(node, sim.map.starts[0]) < 4 or sim.rules.check_building(node, 0, sim.data.buildings[id].size) != BuildRules.Reason.OK:
+				continue
+			var path: PackedInt32Array = sim.transport.rules.find_path(_hq_flag(), door, 0)
+			if sim.transport.rules.check_path(path, 0) == BuildRules.Reason.OK:
+				_main.view.give_order(SimCommand.Kind.PLACE_BUILDING, node, id)
+				sim.step()
+				sim.queue(SimCommand.road(0, path, true))
+				sim.step()
+				break
+	for i: int in ticks:
+		sim.step()
+
+
 ## Kleines Netz mit drei Quellen und einem Abnehmer, zwei Spielminuten alt.
 func _trade_network() -> void:
 	var sim: GameSim = _main.view.sim
-	var center: int = sim.map.starts[0]
+	var center: int = _hq_flag()
 	var ends: Array[int] = []
 	for radius: int in [6, 5]:
 		for node: int in sim.map.grid.ring(center, radius):

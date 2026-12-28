@@ -25,6 +25,8 @@ var animals: int = 0
 var outbox: Array[Vector2i] = []
 ## Der Arbeiter findet nichts mehr zu tun.
 var exhausted: bool = false
+## Bis zu diesem Takt wird das nicht erneut gemeldet.
+var quiet_until: int = 0
 ## Waren je Art, die hierher unterwegs sind. Ergibt sich beim Laden neu.
 var coming: PackedInt32Array = PackedInt32Array()
 
@@ -42,7 +44,7 @@ static func create(new_id: int, new_type: StringName, at_node: int, for_player: 
 
 
 func to_array() -> Array:
-	return [id, String(type), node, player, phase, stock, built_in, steps_done, crew, settlers, animals, outbox, exhausted]
+	return [id, String(type), node, player, phase, stock, built_in, steps_done, crew, settlers, animals, outbox, exhausted, quiet_until]
 
 
 static func from_array(source: Array) -> Building:
@@ -57,4 +59,5 @@ static func from_array(source: Array) -> Building:
 	building.animals = source[10]
 	building.outbox.assign(source[11])
 	building.exhausted = source[12]
+	building.quiet_until = source[13]
 	return building

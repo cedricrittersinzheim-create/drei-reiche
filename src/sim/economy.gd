@@ -6,6 +6,8 @@ extends RefCounted
 const PLAN_INTERVAL: int = 10
 ## Pause, bevor ein Siedler ohne Heimweg erneut sucht.
 const LOST_WAIT: int = 100
+## Ein Betrieb meldet höchstens alle fünf Minuten, dass er nichts findet.
+const NOTICE_PAUSE: int = 6000
 ## So viele Arbeitsorte prüft ein Arbeiter je Versuch auf einen Fußweg.
 const SPOT_ATTEMPTS: int = 4
 
@@ -579,8 +581,9 @@ func _look_for_spot(settler: Settler, building: Building, work: GameData.WorkDef
 		settler.walk(route, Settler.Task.OUT)
 		return
 	settler.timer = work.rest_ticks
-	if not building.exhausted:
-		building.exhausted = true
+	building.exhausted = true
+	if _tick >= building.quiet_until:
+		building.quiet_until = _tick + NOTICE_PAUSE
 		_tell(building, "%s findet nichts mehr zu tun" % houses.def_of(building).name, true)
 
 

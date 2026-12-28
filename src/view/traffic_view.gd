@@ -1,6 +1,6 @@
 class_name TrafficView
 extends Node3D
-## Zeichnet Träger, Lasttiere und Waren in jedem Bild neu. Zwischen zwei
+## Zeichnet Siedler, Lasttiere und Waren in jedem Bild neu. Zwischen zwei
 ## Takten wird die Bewegung weich fortgeführt.
 
 ## Der Platz je Objektart wächst in Stufen, weil jede Änderung neu anlegt.
@@ -19,6 +19,7 @@ class Layer:
 
 
 var _transport: Transport
+var _economy: Economy
 var _vision: Vision
 var _player: int
 var _space: MapSpace
@@ -33,6 +34,7 @@ var _ware_keys: PackedStringArray = PackedStringArray()
 func setup(sim: GameSim, player: int, space: MapSpace, textures: MapTextures, library: AssetLibrary,
 		visuals: VisualConfig, material: ShaderMaterial) -> void:
 	_transport = sim.transport
+	_economy = sim.economy
 	_vision = sim.vision[player]
 	_player = player
 	_space = space
@@ -58,6 +60,12 @@ func refresh(fraction: float) -> void:
 			var carrier: Carrier = _transport.carriers[id]
 			if _is_visible(segment.path[carrier.index]):
 				_draw_carrier(segment, carrier, fraction)
+	for settler: Settler in _economy.settlers.values():
+		if _is_visible(settler.node()):
+			_draw_settler(settler, fraction)
+	for building: Building in _transport.houses.all.values():
+		if building.phase == Building.Phase.CONSTRUCTION and _is_visible(building.node):
+			_draw_material(building)
 	for key: String in _layers:
 		_write(_layers[key])
 
@@ -88,30 +96,101 @@ func _draw_flag(flag: RoadFlag) -> void:
 func _draw_carrier(segment: RoadSegment, carrier: Carrier, fraction: float) -> void:
 	var path: PackedInt32Array = segment.path
 	var from: int = path[carrier.index]
+	var to: int = from
+	var ticks: int = 1
+	if carrier.door != 0:
+		# Mit der Ware ins Haus an der Flagge und wieder heraus.
+		to = _space.grid.neighbor(from, HexGrid.Dir.NW)
+		if carrier.door < 0:
+			from = to
+			to = path[carrier.index]
+		ticks = _transport.rules.step_ticks(from, to)
+	elif carrier.heading != 0:
+		to = path[carrier.index + carrier.heading]
+		ticks = segment.edge_ticks(carrier.index, carrier.heading)
+	if to != from:
+		_finish_carrier(segment, carrier, _walk_pose(from, to, minf((carrier.progress + fraction) / ticks, 1.0)))
+		return
 	var place: Vector3 = _space.node_position(from)
-	var yaw: float = 0.6
-	var tilt: float = 0.0
-	if carrier.heading != 0:
-		var to: int = path[carrier.index + carrier.heading]
-		var ticks: int = segment.edge_ticks(carrier.index, carrier.heading)
-		var t: float = minf((carrier.progress + fraction) / ticks, 1.0)
-		place = _space.edge_point(from, to, t)
-		var along: Vector3 = _space.node_position(to) - _space.node_position(from)
-		along.y = 0.0
-		along = along.normalized()
-		yaw = atan2(along.x, along.z)
-		place += Vector3(-along.z, 0.0, along.x) * LANE
-		var stride: float = sin(t * MapSpace.EDGE / STEP_LENGTH * PI)
-		place.y += absf(stride) * 0.045
-		tilt = stride * 0.07
-	elif carrier.kind == Carrier.Kind.PACK_ANIMAL:
+	if carrier.kind == Carrier.Kind.PACK_ANIMAL:
 		place += Vector3(0.42, 0.0, 0.0)
-	var pose: Transform3D = Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.BACK, tilt), place)
+	_finish_carrier(segment, carrier, Transform3D(Basis(Vector3.UP, 0.6), place))
+
+
+## Lage einer gehenden Figur, t = Anteil der Kante.
+func _walk_pose(from: int, to: int, t: float) -> Transform3D:
+	var along: Vector3 = _space.node_position(to) - _space.node_position(from)
+	along.y = 0.0
+	along = along.normalized()
+	var stride: float = sin(t * MapSpace.EDGE / STEP_LENGTH * PI)
+	var place: Vector3 = _space.edge_point(from, to, t) + Vector3(-along.z, 0.0, along.x) * LANE
+	place.y += absf(stride) * 0.045
+	return Transform3D(Basis(Vector3.UP, atan2(along.x, along.z)) * Basis(Vector3.BACK, stride * 0.07), place)
+
+
+func _finish_carrier(segment: RoadSegment, carrier: Carrier, pose: Transform3D) -> void:
 	var is_animal: bool = carrier.kind == Carrier.Kind.PACK_ANIMAL
 	_draw("donkey" if is_animal else "carrier", pose, _visuals.player_colors[segment.player])
 	if carrier.load != 0:
 		var hold: Vector3 = Vector3(0.0, 0.60, -0.02) if is_animal else Vector3(0.0, 0.43, 0.22)
 		_draw(_ware_keys[_transport.wares[carrier.load].type], pose * Transform3D(Basis.IDENTITY, hold), Color.WHITE)
+
+
+func _draw_settler(settler: Settler, fraction: float) -> void:
+	var from: int = settler.node()
+	var pose: Transform3D
+	if settler.is_walking():
+		var to: int = settler.trail[settler.at + 1]
+		pose = _walk_pose(from, to, minf((settler.progress + fraction) / _transport.rules.step_ticks(from, to), 1.0))
+	elif settler.task == Settler.Task.INSIDE:
+		var house: Building = _transport.houses.all[settler.house]
+		if house.phase != Building.Phase.CONSTRUCTION:
+			return
+		# Der Bauarbeiter steht vor dem Rohbau und schwingt den Hammer.
+		var front: Vector3 = _space.node_position(from) + Vector3(-0.45, 0.0, 1.15)
+		front.y = _space.height_at(front.x, front.z)
+		pose = _busy_pose(front, PI * 0.9, settler.timer - fraction if settler.timer > 0 else 0.0)
+	else:
+		var place: Vector3 = _space.node_position(from)
+		var yaw: float = 0.6
+		if settler.task == Settler.Task.WORK and settler.spot != from:
+			var toward: Vector3 = _space.node_position(settler.spot) - place
+			yaw = atan2(toward.x, toward.z)
+			place += Vector3(toward.x, 0.0, toward.z) * 0.6
+			place.y = _space.height_at(place.x, place.z)
+		pose = _busy_pose(place, yaw, settler.timer - fraction if settler.task == Settler.Task.WORK else 0.0)
+	_draw(_settler_key(settler), pose, _visuals.player_colors[settler.player])
+	if settler.load != Settler.NOTHING:
+		_draw(_ware_keys[settler.load], pose * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.43, 0.22)), Color.WHITE)
+
+
+static func _busy_pose(place: Vector3, yaw: float, time: float) -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, maxf(sin(time * 0.5), 0.0) * 0.38), place)
+
+
+func _settler_key(settler: Settler) -> String:
+	match settler.job:
+		Settler.Job.PACK_ANIMAL:
+			return "donkey"
+		Settler.Job.LEVELER:
+			return "person_level"
+		Settler.Job.BUILDER:
+			return "person_build"
+		Settler.Job.WORKER:
+			if settler.house != 0:
+				return "person_%s" % _transport.houses.def_of(_transport.houses.all[settler.house]).work.action
+	return "carrier"
+
+
+## Angelieferte Waren liegen sichtbar neben dem Rohbau.
+func _draw_material(building: Building) -> void:
+	var count: int = 0
+	for type: int in building.stock.size():
+		for i: int in building.stock[type]:
+			var place: Vector3 = _space.node_position(building.node) + Vector3(0.75 + 0.42 * (count % 2), 0.0, 1.0 + 0.3 * (count / 2 % 2))
+			place.y = _space.height_at(place.x, place.z) + 0.12 * (count / 4)
+			_draw(_ware_keys[type], Transform3D(Basis.IDENTITY, place), Color.WHITE)
+			count += 1
 
 
 func _draw(key: String, pose: Transform3D, color: Color) -> void:

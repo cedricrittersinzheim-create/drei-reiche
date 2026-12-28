@@ -157,8 +157,14 @@ func _collect(node: int, batches: Dictionary[String, Batch]) -> void:
 			_add(batches, "flag", place, 0.35, 1.0, owner_color, 0.5)
 		WorldMap.Obj.BUILDING:
 			var building: Building = _sim.buildings[_map.object_ref[node]]
-			var size_class: int = _sim.data.buildings[building.type].size
-			_add(batches, "site_%d" % size_class, place, DOOR_YAW, 1.0, owner_color, 0.5)
+			var def: GameData.BuildingDef = _sim.data.buildings[building.type]
+			if building.phase == Building.Phase.DONE:
+				_add(batches, _library.house_key(def), place, DOOR_YAW, 1.0, owner_color, 0.5)
+			elif building.steps_done == 0:
+				_add(batches, "site_%d" % def.size, place, DOOR_YAW, 1.0, owner_color, 0.5)
+			else:
+				var stage: int = 1 + building.steps_done * 3 / _sim.transport.houses.total_steps(building)
+				_add(batches, "frame_%d_%d" % [def.size, mini(stage, 3)], place, DOOR_YAW, 1.0, owner_color, 0.5)
 		WorldMap.Obj.NONE:
 			_collect_decoration(node, random, batches)
 	if _map.owner[node] != WorldMap.NO_OWNER and _is_border(node) and _map.object_kind[node] != WorldMap.Obj.FLAG:

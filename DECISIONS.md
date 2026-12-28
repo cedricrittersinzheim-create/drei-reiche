@@ -29,6 +29,17 @@
 | 25 | Lasttier nach einer Minute mit mindestens 85 % Auslastung und wartenden Waren; es bleibt dauerhaft | Belohnt genutzte Straßen und vermeidet Hin und Her. |
 | 26 | Bei gleich schnellen Routen gewinnt der ältere Abschnitt | Gleiche Routen vor und nach dem Laden. |
 | 27 | Große Gebäude dürfen an Straßen grenzen, solange ihre eigene Fläche frei ist | Sonst würde jede Straße Bauplätze ringsum zerstören. |
+| 28 | Jedes Gebäude gibt seine Bestellung im nächsten Lager auf; ältere Baustellen zuerst. Was kein Gebäude braucht, geht ins nächste Lager | Einfach nachvollziehbar. Einstellbare Verteilung folgt mit M4. |
+| 29 | Waren trägt der Träger bis ins Gebäude; hinaus bringt sie dessen Bewohner | Jeder Weg ist sichtbar, nichts springt. Ein Lager gibt nur eine Ware nach der anderen aus. |
+| 30 | Freie Siedler können jeden Beruf; Werkzeuge kommen mit M4 | M3 bleibt ohne Metallkette spielbar. |
+| 31 | Sind weniger als 10 Siedler frei, zieht alle 45 Sekunden einer ins Hauptquartier | Verhindert Stillstand; Werte in `data/rules.json`. |
+| 32 | Mittlere und große Bauplätze werden zuerst eingeebnet, kleine nicht. Fremde Gebäude bleiben unberührt, kein Hang wird steiler, als Straßen erlauben | Gelände ändert sich sichtbar, ohne Bestehendes zu zerstören. |
+| 33 | Abriss vernichtet gelagerte und verbaute Waren, der Siedler geht heim | Kein Kostentrick durch Bauen und Abreißen. |
+| 34 | Hauptquartier weder baubar noch abreißbar; Startgebiet bleibt vorerst fest | Gebietswechsel gehört zu M5. |
+| 35 | Testquelle und Testabnehmer gibt es nur noch als Befehl für Tests, Messungen und alte Spielstände | Ersetzt durch echte Lager. |
+| 36 | Alte Spielstände bekommen ihr Hauptquartier auf dem nächsten freien großen Platz, sonst wird der Startplatz geräumt; Baustellen beginnen von vorn | Straßen und Waren bleiben erhalten. |
+| 37 | Wird eine Straße abgerissen, deren Träger gerade an einer vollen Flagge tauschen wollte, geht auch die zugesagte Ware verloren | Ihr Platz ist bereits vergeben; sonst liefe die Flagge über. |
+| 38 | Wer alle Bretter ohne Holzfäller und Sägewerk verbaut, kann nicht weiterbauen | Bewusst offen; Hinweis im Tutorial (M8). |
 
 ## Offen
 

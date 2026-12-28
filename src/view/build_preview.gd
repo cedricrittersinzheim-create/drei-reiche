@@ -63,10 +63,10 @@ func show_flag(node: int, allowed: bool) -> void:
 	_show_rings(PackedInt32Array([node]))
 
 
-func show_building(node: int, size: int, footprint: PackedInt32Array, allowed: bool) -> void:
+func show_building(node: int, model: String, footprint: PackedInt32Array, allowed: bool) -> void:
 	_begin(allowed)
 	_house.visible = true
-	_house.mesh = _library.mesh("ghost_%d" % size)
+	_house.mesh = _library.mesh(model)
 	_house.position = _space.node_position(node)
 	_house.rotation.y = ObjectView.DOOR_YAW
 	var entrance: int = _space.grid.neighbor(node, HexGrid.Dir.SE)
