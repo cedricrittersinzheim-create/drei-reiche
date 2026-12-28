@@ -97,6 +97,7 @@ static func _upgrade_to_7(game_data: GameData, state: Dictionary) -> void:
 	for player: Dictionary in state["vision"]:
 		peoples.append(String(game_data.peoples[0].id))
 	transport["peoples"] = peoples
+	state["landscape"] = WorldMap.Landscape.MIXED
 	for key: String in ["created", "delivered", "used", "lost"]:
 		transport[key] = _widened(transport[key], count)
 	transport["ranks"] = _more_ranks(transport["ranks"], count)

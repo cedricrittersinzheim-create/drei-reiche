@@ -93,6 +93,8 @@ func _placeholder(key: String, style: StringName = &"") -> Mesh:
 			_leaf_tree(builder, far, 3, 0.72, Color(0.42, 0.52, 0.22), Color(0.73, 0.78, 0.38), Color(0.82, 0.80, 0.74, 0.0))
 		"tree_3":
 			_leaf_tree(builder, far, 4, 0.85, Color(0.62, 0.34, 0.13), Color(0.92, 0.62, 0.24), WOOD)
+		"tree_4":
+			IndustryModels.palm(builder, far)
 		"rock_0":
 			_rocks(builder, 1)
 		"rock_1":

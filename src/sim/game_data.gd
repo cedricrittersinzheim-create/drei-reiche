@@ -3,6 +3,7 @@ extends RefCounted
 ## Lädt und prüft alle Spieldaten. Fehler werden gesammelt und klar benannt,
 ## damit das Spiel nie mit widersprüchlichen Regeln startet.
 
+const LANDSCAPES: Array[StringName] = [&"gemischt", &"flusstal", &"inseln"]
 const SIZES: PackedStringArray = ["small", "medium", "large", "mine", "harbor"]
 const SLOPE_KEYS: PackedStringArray = ["small", "medium", "large", "mine"]
 const ACTIONS: PackedStringArray = ["fell", "plant", "quarry", "fish", "hunt", "farm", "craft", "mine"]
@@ -126,6 +127,13 @@ class SlopeRule:
 	var door_rise: int
 
 
+class LandscapeDef:
+	extends RefCounted
+	var id: StringName
+	var name: String
+	var description: String
+
+
 class MapSize:
 	extends RefCounted
 	var id: String
@@ -144,6 +152,8 @@ var building_order: Array[StringName] = []
 var wares: Array[WareDef] = []
 var slopes: Dictionary[String, SlopeRule] = {}
 var map_sizes: Array[MapSize] = []
+## In der Reihenfolge von WorldMap.Landscape.
+var landscapes: Array[LandscapeDef] = []
 var ticks_per_second: int
 var max_height: int
 var sea_level: int
@@ -186,6 +196,8 @@ var tree_stages: int
 var tree_growth_min: int
 var tree_growth_max: int
 var tree_species: int
+## Anteil der Palmen im Flusstal.
+var palm_percent: int
 var rock_max_amount: int
 var field_growth_min: int
 var field_growth_max: int
@@ -243,6 +255,11 @@ static func from_dictionaries(terrain: Dictionary, rules: Dictionary, building_d
 
 func is_valid() -> bool:
 	return errors.is_empty()
+
+
+## Palmen folgen auf die gewöhnlichen Baumarten.
+func palm_species() -> int:
+	return tree_species
 
 
 ## Das Volk mit dieser Kennung; ohne Angabe das erste.
@@ -340,7 +357,8 @@ func _parse_rules(source: Dictionary) -> void:
 	tree_stages = _integer(tree, "stages", "rules.tree", 2, 8)
 	tree_growth_min = _integer(tree, "growth_ticks_min", "rules.tree", 1, 1000000)
 	tree_growth_max = _integer(tree, "growth_ticks_max", "rules.tree", 1, 1000000)
-	tree_species = _integer(tree, "species", "rules.tree", 1, 16)
+	tree_species = _integer(tree, "species", "rules.tree", 1, 15)
+	palm_percent = _integer(tree, "palm_percent", "rules.tree", 0, 100)
 	if tree_growth_max < tree_growth_min:
 		errors.append("rules.tree: 'growth_ticks_max' ist kleiner als 'growth_ticks_min'.")
 	var rock: Dictionary = _entry(source.get("rock"), "rules.rock")
@@ -388,6 +406,17 @@ func _parse_rules(source: Dictionary) -> void:
 		map_size.name = _text(entry, "name", "rules.map_sizes")
 		map_size.size = _integer(entry, "size", "rules.map_sizes", 48, 256)
 		map_sizes.append(map_size)
+	for item: Variant in _array(source, "landscapes", "rules"):
+		var entry: Dictionary = _entry(item, "rules.landscapes")
+		var landscape: LandscapeDef = LandscapeDef.new()
+		landscape.id = StringName(_text(entry, "id", "rules.landscapes"))
+		landscape.name = _text(entry, "name", "rules.landscapes")
+		landscape.description = _text(entry, "description", "rules.landscapes")
+		if landscapes.size() >= LANDSCAPES.size() or landscape.id != LANDSCAPES[landscapes.size()]:
+			errors.append("rules.landscapes: Erwartet werden der Reihe nach %s." % ", ".join(LANDSCAPES))
+		landscapes.append(landscape)
+	if landscapes.size() != LANDSCAPES.size():
+		errors.append("rules.landscapes: Es müssen genau %d sein." % LANDSCAPES.size())
 	if map_sizes.is_empty():
 		errors.append("rules.map_sizes: Mindestens eine Kartengröße nötig.")
 

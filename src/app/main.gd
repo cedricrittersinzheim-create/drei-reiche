@@ -39,8 +39,9 @@ func show_menu(status: String = "") -> void:
 
 
 ## level: Schwierigkeitsgrad aller Gegner; -1 = sie bleiben untätig, für Tests und Bilder.
-func start_new_game(seed_value: int, size: int, players: int, level: int = -1) -> void:
-	var sim: GameSim = GameSim.new_game(data, seed_value, size, players)
+func start_new_game(seed_value: int, size: int, players: int, level: int = -1, peoples: Array[StringName] = [],
+		landscape: int = WorldMap.Landscape.MIXED) -> void:
+	var sim: GameSim = GameSim.new_game(data, seed_value, size, players, peoples, landscape)
 	if level >= 0:
 		for player: int in range(1, players):
 			sim.add_ai(player, level)

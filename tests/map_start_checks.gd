@@ -13,14 +13,14 @@ func _count_near(sim: GameSim, start: int, radius: int, kind: int) -> int:
 
 
 ## Jeder Startplatz muss auf jeder Karte brauchbar sein.
-func check_starts(size: int, player_counts: Array[int]) -> void:
+func check_starts(size: int, player_counts: Array[int], landscape: int = WorldMap.Landscape.MIXED) -> void:
 	var data: GameData = GameData.load_default()
 	for players: int in player_counts:
 		for seed_value: int in 4:
-			var sim: GameSim = GameSim.new_game(data, seed_value * 31 + 5, size, players)
+			var sim: GameSim = GameSim.new_game(data, seed_value * 31 + 5, size, players, [], landscape)
 			check_eq(sim.map.starts.size(), players, "Anzahl Startplätze")
 			for player: int in players:
-				var label: String = "Karte %d/%d/%d Spieler %d" % [size, players, seed_value, player]
+				var label: String = "Karte %d/%d/%d/%d Spieler %d" % [landscape, size, players, seed_value, player]
 				var start: int = sim.map.starts[player]
 				check_eq(sim.map.object_kind[start], WorldMap.Obj.BUILDING, label + ": Hauptquartier steht")
 				var large: int = 0
@@ -53,3 +53,22 @@ func check_starts(size: int, player_counts: Array[int]) -> void:
 				sim.economy.remove(sim.map.object_ref[start])
 				sim.rules.update()
 				check(sim.rules.classes[start] >= BuildRules.BuildClass.LARGE, label + ": Startplatz groß")
+			if landscape != WorldMap.Landscape.MIXED:
+				_check_land_and_sea(sim, landscape, "Karte %d/%d/%d/%d" % [landscape, size, players, seed_value])
+
+
+## Im Flusstal hängen alle Reiche zusammen, auf Inseln keines mit einem anderen.
+## Überall lässt sich auf eigenem Land ein Hafen bauen.
+func _check_land_and_sea(sim: GameSim, landscape: int, label: String) -> void:
+	sim.map.owner.fill(0)
+	sim.rules.recompute_all()
+	for player: int in sim.map.starts.size():
+		var land: Dictionary[int, bool] = sim.transport.rules.walkable_area(sim.map.starts[player], sim.map.grid.width * 2)
+		var harbors: int = 0
+		for node: int in land:
+			if sim.rules.classes[node] == BuildRules.BuildClass.HARBOR:
+				harbors += 1
+		check(harbors >= 4, "%s Spieler %d: nur %d Hafenplätze" % [label, player, harbors])
+		for other: int in sim.map.starts.size():
+			if other != player:
+				check_eq(land.has(sim.map.starts[other]), landscape == WorldMap.Landscape.RIVER, "%s: Landweg von %d zu %d" % [label, player, other])

@@ -3,6 +3,17 @@ extends RefCounted
 ## Erzeugt eine Karte aus einem Startwert. Rechnet ausschließlich ganzzahlig,
 ## damit jede Plattform exakt dieselbe Karte erhält.
 
+## Flüsse ziehen in diesem Abstand am Startplatz vorbei.
+const RIVER_OFFSET: int = 11
+const RIVER_FAR: int = 40
+## So weit reicht das fruchtbare Land von Fluss und Oase.
+const FERTILE: int = 8
+## Halbe Breite der Meerengen zwischen zwei Inseln.
+const SOUND: int = 3
+## Mindestabstand zwischen Inselmitten.
+const ISLAND_SPACING: int = 24
+## Um so viel weiter reicht eine Startinsel als eine freie.
+const HOME_BONUS: int = 6
 const ONE: int = 65536
 const COAST: int = 25000
 const MOUNTAIN_LEVEL: int = 41500
@@ -27,16 +38,30 @@ var _pad: PackedInt32Array
 var _mountain: PackedInt32Array
 ## Kern der garantierten Berge, 0 bis 256.
 var _ridge: PackedInt32Array
+## Flusstal: Abstand zum nächsten Flussbett, höchstens RIVER_FAR.
+var _river: PackedInt32Array
+## Flusstal: Landweg von jedem Startplatz zur Kartenmitte, 1 = hier bleibt Land.
+var _causeway: PackedByteArray
+## Inseln: Mitten aller Inseln und je Knoten der Abstand zum nächsten Sund.
+var _islands: PackedInt32Array
+var _inland: PackedInt32Array
+## Flache Buchten für den ersten Hafen, 1 = hier wächst und liegt nichts.
+var _bay: PackedByteArray
 
 
-static func generate(game_data: GameData, map_seed: int, size: int, players: int) -> WorldMap:
+static func generate(game_data: GameData, map_seed: int, size: int, players: int, landscape: int = WorldMap.Landscape.MIXED) -> WorldMap:
 	var generator: MapGenerator = MapGenerator.new()
 	generator._data = game_data
 	generator._seed = map_seed
 	generator._rng = SimRng.new(SimRng.hash3(map_seed, size, players))
 	generator._map = WorldMap.new(size, size)
 	generator._grid = generator._map.grid
+	generator._map.landscape = landscape
 	generator._place_starts(players)
+	if landscape == WorldMap.Landscape.RIVER:
+		generator._dig_rivers()
+	elif landscape == WorldMap.Landscape.ISLANDS:
+		generator._part_islands()
 	generator._shape_heights()
 	generator._assign_terrain()
 	generator._place_objects()
@@ -120,8 +145,13 @@ func _shape_heights() -> void:
 		var border: int = _border_distance(node)
 		var pad: int = _pad[node]
 		var level: int = land[node] * mini(border, rim) / rim
-		if border >= 5:
+		if _map.landscape == WorldMap.Landscape.ISLANDS:
+			# Rauschen formt die Küste, die Meerengen trennen sicher.
+			level = (level / 2 + 20000 * mini(border, rim) / rim) * clampi(_inland[node], 0, 4) / 4
+		if border >= 5 and (_inland.is_empty() or _inland[node] > 0):
 			level = maxi(level, 34000 * maxi(pad, _ridge[node]) / 256)
+		if not _causeway.is_empty() and _causeway[node] == 1:
+			level = maxi(level, 31000)
 		var value: int
 		if level < COAST:
 			value = maxi(0, sea - 1 - (COAST - level) / 2600)
@@ -133,7 +163,45 @@ func _shape_heights() -> void:
 			value = (rough * (256 - pad) + flat * pad + 128) / 256
 			var rock: int = maxi(0, _mountain[node] - 38000)
 			value += rock / 1150 * inland / 6000 * (256 - pad) / 256
+		if not _causeway.is_empty() and _causeway[node] == 1:
+			# Schnee wäre nicht begehbar.
+			value = mini(value, sea + 14)
+		if not _river.is_empty() and _river[node] < 6:
+			value = mini(value, sea - 1 + _river[node])
 		_map.heights[node] = mini(value, _data.max_height)
+	_limit_slopes(4)
+	if _map.landscape != WorldMap.Landscape.MIXED:
+		_flatten_bays()
+
+
+## Jeder Startplatz bekommt ein flaches Ufer, an dem ein Hafen Platz hat.
+func _flatten_bays() -> void:
+	var sea: int = _data.sea_level
+	_bay = PackedByteArray()
+	_bay.resize(_grid.count)
+	for start: int in _map.starts:
+		var best: int = HexGrid.NONE
+		var best_score: int = -9999
+		for node: int in _grid.nodes_in_radius(start, 24):
+			var away: int = _grid.distance(start, node)
+			if away < 8 or _map.heights[node] >= sea or _border_distance(node) < 3:
+				continue
+			var water: int = 0
+			var rock: int = 0
+			for near: int in _grid.nodes_in_radius(node, 3):
+				water += 1 if _map.heights[near] < sea else 0
+				rock += 1 if _ridge[near] > 0 or _mountain[near] > MOUNTAIN_LEVEL else 0
+			# Am Ufer ist etwa die Hälfte der Umgebung Wasser.
+			var score: int = -absi(water - 20) * 2 - rock - away * 2
+			if score > best_score:
+				best = node
+				best_score = score
+		if best == HexGrid.NONE:
+			continue
+		for node: int in _grid.nodes_in_radius(best, 6):
+			if _map.heights[node] >= sea and _pad[node] < 256 and not _grid.is_edge(node):
+				_map.heights[node] = clampi(_map.heights[node], sea + 1, sea + 2)
+				_bay[node] = 1
 	_limit_slopes(4)
 
 
@@ -151,6 +219,10 @@ func _raise_guaranteed_mountains() -> void:
 			for other: int in _map.starts:
 				if other != start:
 					score = mini(score, _grid.distance(node, other) - 4)
+			if not _river.is_empty():
+				score = mini(score, _river[node])
+			if not _inland.is_empty():
+				score = mini(score, _inland[node])
 			scores.append(score)
 			best = maxi(best, score)
 		var candidates: PackedInt32Array = PackedInt32Array()
@@ -163,6 +235,104 @@ func _raise_guaranteed_mountains() -> void:
 			var boost: int = 60000 - away * 2300 + (_mountain[node] - 32768) / 4
 			_mountain[node] = maxi(_mountain[node], boost)
 			_ridge[node] = maxi(_ridge[node], mini(256, (10 - away) * 64))
+
+
+## Je Startplatz ein Fluss: Er entspringt nahe der Kartenmitte und mündet hinter
+## dem Startplatz ins Meer. Um die Quellen herum bleibt das Land verbunden.
+func _dig_rivers() -> void:
+	_river = PackedInt32Array()
+	_river.resize(_grid.count)
+	_river.fill(RIVER_FAR)
+	_causeway = PackedByteArray()
+	_causeway.resize(_grid.count)
+	var bed: PackedInt32Array = PackedInt32Array()
+	var center: Vector2i = Vector2i(_grid.width / 2, _grid.height / 2)
+	for start: int in _map.starts:
+		var home: Vector2i = Vector2i(start % _grid.width, start / _grid.width)
+		var way: Vector2i = home - center
+		var length: int = maxi(1, _grid.distance(start, _grid.index(center.x, center.y)))
+		# Alle Flüsse liegen in Fließrichtung auf derselben Seite, damit sie sich nicht treffen.
+		var side: Vector2i = Vector2i(-way.y, way.x)
+		for i: int in length + 1:
+			for near: int in _grid.nodes_in_radius(_grid.index(center.x + way.x * i / length, center.y + way.y * i / length), 3):
+				_causeway[near] = 1
+		var last: int = HexGrid.NONE
+		for i: int in range(length * 45 / 100, length * 4):
+			var bend: int = RIVER_OFFSET * 256 + (_wave(start, i, 7) - 128) * 5
+			var x: int = center.x + (way.x * i * 256 + side.x * bend) / (length * 256)
+			var y: int = center.y + (way.y * i * 256 + side.y * bend) / (length * 256)
+			if x < 1 or y < 1 or x >= _grid.width - 1 or y >= _grid.height - 1:
+				break
+			var node: int = _grid.index(x, y)
+			if node == last:
+				continue
+			last = node
+			for near: int in _grid.nodes_in_radius(node, 1):
+				if _river[near] != 0:
+					_river[near] = 0
+					bed.append(near)
+	_spread(_river, bed, RIVER_FAR)
+
+
+## Weiche, zufällige Welle mit Werten von 0 bis 256.
+func _wave(channel: int, at: int, step: int) -> int:
+	var from: int = SimRng.hash3(_seed + channel, 61, at / step) & 255
+	var to: int = SimRng.hash3(_seed + channel, 61, at / step + 1) & 255
+	return from + (to - from) * _smooth(at % step * 256 / step) / 256
+
+
+## Trägt von den Ausgangsknoten aus den Abstand in die Umgebung ein.
+func _spread(field: PackedInt32Array, from: PackedInt32Array, limit: int) -> void:
+	var head: int = 0
+	while head < from.size():
+		var node: int = from[head]
+		head += 1
+		if field[node] + 1 >= limit:
+			continue
+		for dir: int in HexGrid.DIR_COUNT:
+			var next: int = _grid.neighbor(node, dir)
+			if next != HexGrid.NONE and field[next] > field[node] + 1:
+				field[next] = field[node] + 1
+				from.append(next)
+
+
+## Teilt die Karte in Inseln: eine je Startplatz, dazu freie in den Lücken.
+func _part_islands() -> void:
+	_islands = _map.starts.duplicate()
+	while true:
+		var best: int = HexGrid.NONE
+		var best_room: int = ISLAND_SPACING - 1
+		for y: int in range(0, _grid.height, 3):
+			for x: int in range(0, _grid.width, 3):
+				var node: int = _grid.index(x, y)
+				var room: int = _border_distance(node) * 2
+				for island: int in _islands:
+					room = mini(room, _reach(node, island))
+				if room > best_room:
+					best = node
+					best_room = room
+		if best == HexGrid.NONE:
+			break
+		_islands.append(best)
+	_inland = PackedInt32Array()
+	_inland.resize(_grid.count)
+	var shift: PackedInt32Array = _noise(8, 2)
+	for node: int in _grid.count:
+		var first: int = 9999
+		var second: int = 9999
+		for island: int in _islands:
+			var away: int = _reach(node, island)
+			if away < first:
+				second = first
+				first = away
+			else:
+				second = mini(second, away)
+		# Rauschen verschiebt die Küste landeinwärts, nie in den Sund.
+		_inland[node] = maxi(0, (second - first) / 2 - SOUND - maxi(0, shift[node] - 30000) / 6500 * (256 - _pad[node]) / 256)
+
+
+func _reach(node: int, island: int) -> int:
+	return _grid.distance(node, island) - (HOME_BONUS if _map.starts.has(island) else 0)
 
 
 func _border_distance(node: int) -> int:
@@ -207,6 +377,7 @@ func _assign_terrain() -> void:
 		var wet: int = 0
 		var pad: int = 0
 		var ridge: int = 256
+		var bay: bool = false
 		for node: int in corners:
 			lowest = mini(lowest, _map.heights[node])
 			height_sum += _map.heights[node]
@@ -216,9 +387,12 @@ func _assign_terrain() -> void:
 			wet += moisture[node]
 			pad = maxi(pad, _pad[node])
 			ridge = mini(ridge, _ridge[node])
+			bay = bay or (not _bay.is_empty() and _bay[node] == 1)
 		var kind: int = WorldMap.Terrain.MEADOW
 		if lowest < sea:
 			kind = WorldMap.Terrain.WATER
+		elif bay:
+			kind = WorldMap.Terrain.SAND if beach > 0 else WorldMap.Terrain.MEADOW
 		elif height_sum > (sea + 19) * 3:
 			kind = WorldMap.Terrain.SNOW
 		elif rock > MOUNTAIN_LEVEL * 3 and pad < 80 and height_sum >= (sea + 4) * 3:
@@ -231,7 +405,22 @@ func _assign_terrain() -> void:
 			kind = WorldMap.Terrain.SWAMP
 		elif wood > 37500 * 3 and pad < 200:
 			kind = WorldMap.Terrain.FOREST
+		if not _river.is_empty() and not bay and kind in [WorldMap.Terrain.MEADOW, WorldMap.Terrain.FOREST, WorldMap.Terrain.SWAMP]:
+			kind = _river_soil(corners, kind, pad, wet)
 		_map.terrain[triangle] = kind
+
+
+## Abseits von Fluss, Startplatz und Oasen ist das Flusstal Wüste.
+func _river_soil(corners: PackedInt32Array, kind: int, pad: int, wet: int) -> int:
+	var dry: int = 0
+	for node: int in corners:
+		dry += _river[node]
+	if wet > 41000 * 3:
+		return WorldMap.Terrain.FOREST
+	var reach: int = FERTILE * 3 + (wet / 3 - 32768) / 1500
+	if dry > reach and pad < 48:
+		return WorldMap.Terrain.SAND
+	return WorldMap.Terrain.MEADOW if kind == WorldMap.Terrain.SWAMP else kind
 
 
 func _place_objects() -> void:
@@ -251,7 +440,7 @@ func _place_objects() -> void:
 				WorldMap.Terrain.WATER, WorldMap.Terrain.SNOW, WorldMap.Terrain.SWAMP:
 					blocked = true
 		# Der Kern des Startgebiets bleibt frei.
-		if blocked or _pad[node] >= 256:
+		if blocked or _pad[node] >= 256 or (not _bay.is_empty() and _bay[node] == 1):
 			continue
 		var scatter: int = 100 if _pad[node] == 0 else 50
 		if meadow >= 3 and stones[node] > 49500 and _rng.percent(70):
@@ -320,7 +509,9 @@ func _put_tree(node: int) -> void:
 	var species: int = SimRng.hash3(_seed, 77, node / _grid.width / 6 * 100 + node % _grid.width / 6) % _data.tree_species
 	if _rng.percent(30):
 		species = _rng.below(_data.tree_species)
-	if _map.heights[node] > _data.sea_level + 8:
+	if _map.landscape == WorldMap.Landscape.RIVER and _rng.percent(_data.palm_percent):
+		species = _data.palm_species()
+	elif _map.heights[node] > _data.sea_level + 8:
 		species = 0
 	var stage: int = _data.tree_stages - 1
 	if _rng.percent(18):

@@ -6,6 +6,8 @@ extends RefCounted
 
 enum Terrain { MEADOW, FOREST, MOUNTAIN, SAND, SWAMP, WATER, SNOW }
 enum Obj { NONE, TREE, ROCK, FLAG, BUILDING, BUILDING_PART, ROAD, FIELD }
+## Reihenfolge wie in data/rules.json.
+enum Landscape { MIXED, RIVER, ISLANDS }
 enum Deposit { NONE, COAL, IRON, GOLD, GRANITE, FISH }
 
 const TERRAIN_COUNT: int = 7
@@ -14,6 +16,8 @@ const DEPOSIT_BITS: int = 5
 const DEPOSIT_MASK: int = 31
 
 var grid: HexGrid
+## Wie die Karte entstand; im Flusstal wachsen auch Palmen nach.
+var landscape: int = Landscape.MIXED
 var heights: PackedByteArray
 ## Zwei Einträge je Knoten, siehe HexGrid.
 var terrain: PackedByteArray

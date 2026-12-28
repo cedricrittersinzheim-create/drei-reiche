@@ -95,11 +95,17 @@ func test_menu_chooses_opponents_and_level() -> void:
 	var menu: MainMenu = _main._menu
 	menu._opponents.select(2)
 	menu._level.select(2)
+	menu._people.select(1)
+	menu._landscape.select(WorldMap.Landscape.ISLANDS)
+	menu._explain()
+	check(menu._about.text.contains("Küstenvolk") and menu._about.text.contains("Insel"), "Das Menü erklärt die Auswahl")
 	menu._seed.text = "2024"
 	menu._start()
 	await _frames(2)
 	var sim: GameSim = _main.view.sim
 	check_eq(sim.ai.size(), 2, "Zwei Computergegner")
+	check_eq(sim.transport.houses.peoples, [&"nebelfjord", &"sonnenau", &"eichmark"] as Array[StringName], "Jedes Volk einmal")
+	check_eq(sim.map.landscape, WorldMap.Landscape.ISLANDS, "Gewählte Landschaft")
 	for brain: AiPlayer in sim.ai:
 		check(brain.player != 0, "Den Spieler steuert niemand sonst")
 		check_eq(brain.level, 2, "Gewählte Stufe")

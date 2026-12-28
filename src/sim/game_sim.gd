@@ -41,11 +41,12 @@ var _events: Array[SimEvent] = []
 
 
 ## peoples: Volk je Spieler; wer fehlt, bekommt das erste.
-static func new_game(game_data: GameData, seed_value: int, size: int, players: int, peoples: Array[StringName] = []) -> GameSim:
+static func new_game(game_data: GameData, seed_value: int, size: int, players: int, peoples: Array[StringName] = [],
+		landscape: int = WorldMap.Landscape.MIXED) -> GameSim:
 	var sim: GameSim = GameSim.new()
 	sim.data = game_data
 	sim.map_seed = seed_value
-	sim.map = MapGenerator.generate(game_data, seed_value, size, players)
+	sim.map = MapGenerator.generate(game_data, seed_value, size, players, landscape)
 	for player: int in players:
 		sim.vision.append(Vision.new(sim.map.grid))
 	sim.claim_start_territory()
@@ -401,6 +402,7 @@ func to_dict() -> Dictionary:
 		"seed": map_seed,
 		"width": map.grid.width,
 		"height": map.grid.height,
+		"landscape": map.landscape,
 		"heights": map.heights,
 		"terrain": map.terrain,
 		"object_kind": map.object_kind,
@@ -427,6 +429,7 @@ static func from_dict(game_data: GameData, source: Dictionary) -> GameSim:
 	sim.map_seed = source["seed"]
 	sim.next_scout_id = source["next_scout_id"]
 	var world: WorldMap = WorldMap.new(source["width"], source["height"])
+	world.landscape = source["landscape"]
 	world.heights = source["heights"]
 	world.terrain = source["terrain"]
 	world.object_kind = source["object_kind"]

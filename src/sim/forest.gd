@@ -34,7 +34,10 @@ func restore() -> void:
 
 
 func plant(node: int, tick: int) -> void:
-	_map.set_object(node, WorldMap.Obj.TREE, SimRng.hash3(_seed, node, 41) % _data.tree_species)
+	var species: int = SimRng.hash3(_seed, node, 41) % _data.tree_species
+	if _map.landscape == WorldMap.Landscape.RIVER and SimRng.hash3(_seed, node, 42) % 100 < _data.palm_percent:
+		species = _data.palm_species()
+	_map.set_object(node, WorldMap.Obj.TREE, species)
 	_schedule(node, tick)
 
 
