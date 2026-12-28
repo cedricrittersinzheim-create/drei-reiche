@@ -86,6 +86,42 @@ func test_menu_starts_and_game_opens() -> void:
 	await _close()
 
 
+func test_menu_chooses_opponents_and_level() -> void:
+	SaveGame.directory = "user://test_app"
+	_tree = Engine.get_main_loop()
+	_main = (load("res://src/app/main.tscn") as PackedScene).instantiate()
+	_tree.root.add_child(_main)
+	await _frames(2)
+	var menu: MainMenu = _main._menu
+	menu._opponents.select(2)
+	menu._level.select(2)
+	menu._seed.text = "2024"
+	menu._start()
+	await _frames(2)
+	var sim: GameSim = _main.view.sim
+	check_eq(sim.ai.size(), 2, "Zwei Computergegner")
+	for brain: AiPlayer in sim.ai:
+		check(brain.player != 0, "Den Spieler steuert niemand sonst")
+		check_eq(brain.level, 2, "Gewählte Stufe")
+	for i: int in 900:
+		sim.step()
+	check_eq(sim.buildings.values().filter(func(b: Building) -> bool: return b.player == 0).size(), 1, "Der Spieler hat nur sein Hauptquartier")
+	check(sim.buildings.size() > 5, "Die Gegner bauen")
+	await _frames(3)
+	await _close()
+
+
+func test_game_without_opponents_goes_on() -> void:
+	await _open()
+	_main.start_new_game(2024, 64, 1)
+	await _frames(2)
+	for i: int in 200:
+		_main.view.sim.step()
+	check_eq(_main.view.sim.military.winner, -1, "Ohne Gegner gibt es keinen Sieger")
+	await _frames(3)
+	await _close()
+
+
 func test_mouse_picks_the_node_under_the_cursor() -> void:
 	await _open()
 	var view: GameView = _main.view

@@ -1,0 +1,39 @@
+{
+  "levels": [
+    {"id": "leicht", "name": "Leicht", "think_ticks": 120, "max_sites": 2, "peace_ticks": 72000, "attack_percent": 200, "patience_ticks": 2400},
+    {"id": "normal", "name": "Normal", "think_ticks": 60, "max_sites": 4, "peace_ticks": 36000, "attack_percent": 150, "patience_ticks": 1200},
+    {"id": "schwer", "name": "Schwer", "think_ticks": 30, "max_sites": 6, "peace_ticks": 18000, "attack_percent": 120, "patience_ticks": 600}
+  ],
+  "default_level": "normal",
+  "plan": [
+    "holzfaeller", "saegewerk", "holzfaeller", "foerster", "steinmetz", "fischer", "foerster", "jaeger", "fischer",
+    "kohlemine", "eisenmine", "brunnen", "bauernhof", "eisenschmelze", "schlosserei", "waffenschmiede", "brauerei",
+    "kohlemine", "holzfaeller", "bauernhof", "fischer", "foerster", "kohlemine", "fischer", "muehle", "baeckerei", "jaeger", "lagerhaus",
+    "steinmetz", "goldmine", "muenzpraegerei", "eisenmine", "brunnen", "bauernhof", "saegewerk", "lagerhaus"
+  ],
+  "repeat": [
+    "kohlemine", "bauernhof", "fischer", "jaeger", "holzfaeller", "foerster", "eisenmine", "eisenschmelze", "brunnen",
+    "waffenschmiede", "brauerei", "kohlemine", "bauernhof", "baeckerei", "fischer", "goldmine"
+  ],
+  "core_steps": 3,
+  "board_reserve": 4,
+  "stone_low": 6,
+  "min_settlers": 3,
+  "reserve": 1,
+  "plenty": 15,
+  "max_rounds": 6,
+  "limits": {"wasser": 20, "staemme": 60, "getreide": 40, "mehl": 20, "kohle": 60, "eisenerz": 40, "steine": 120, "bretter": 120},
+  "shares": {
+    "kohle:waffenschmiede": 5, "kohle:muenzpraegerei": 1, "eisen:schlosserei": 1, "eisen:waffenschmiede": 5,
+    "fisch:kohlemine": 5, "brot:kohlemine": 5, "fleisch:kohlemine": 5,
+    "fisch:goldmine": 1, "brot:goldmine": 1, "fleisch:goldmine": 1,
+    "fisch:granitmine": 2, "brot:granitmine": 2, "fleisch:granitmine": 2
+  },
+  "tool_targets": {"hammer": 1, "spitzhacke": 2, "angel": 1, "axt": 1, "schaufel": 1, "sense": 1},
+  "samples": 30,
+  "finalists": 3,
+  "retry_ticks": 1200,
+  "military_base": 2,
+  "houses_per_post": 2,
+  "idle_soldiers": 3
+}

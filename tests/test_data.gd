@@ -6,7 +6,7 @@ func _load(path: String) -> Dictionary:
 
 
 func _parse(terrain: Dictionary, rules: Dictionary, buildings: Dictionary) -> GameData:
-	return GameData.from_dictionaries(terrain, rules, buildings, _load("res://data/wares.json"))
+	return GameData.from_dictionaries(terrain, rules, buildings, _load("res://data/wares.json"), _load("res://data/ai.json"))
 
 
 func test_shipped_data_is_valid() -> void:
@@ -48,7 +48,7 @@ func test_broken_data_is_rejected_with_reason() -> void:
 
 	var wares: Dictionary = _load("res://data/wares.json")
 	wares["wares"].append(wares["wares"][0])
-	check(not GameData.from_dictionaries(terrain, rules, buildings, wares).is_valid(), "Ware doppelt")
+	check(not GameData.from_dictionaries(terrain, rules, buildings, wares, _load("res://data/ai.json")).is_valid(), "Ware doppelt")
 
 	var homeless: Dictionary = buildings.duplicate(true)
 	homeless["buildings"].pop_back()
@@ -72,3 +72,14 @@ func test_broken_data_is_rejected_with_reason() -> void:
 	var swapped: Dictionary = terrain.duplicate(true)
 	swapped["terrains"].reverse()
 	check(not _parse(swapped, rules, buildings).is_valid(), "Falsche Reihenfolge der Untergründe")
+
+
+func test_broken_ai_rules_are_rejected() -> void:
+	var good: Dictionary = _load("res://data/ai.json")
+	for change: Array in [["plan", ["hauptquartier"]], ["plan", ["militaer_1"]], ["repeat", ["schloss"]], ["default_level", "unschlagbar"],
+			["limits", {"silber": 3}], ["tool_targets", {"bretter": 1}], ["shares", {"kohle:foerster": 2}], ["samples", 0], ["reserve", 99], ["houses_per_post", 0]]:
+		var broken: Dictionary = good.duplicate(true)
+		broken[change[0]] = change[1]
+		var data: GameData = GameData.from_dictionaries(_load("res://data/terrain.json"), _load("res://data/rules.json"),
+			_load("res://data/buildings.json"), _load("res://data/wares.json"), broken)
+		check(not data.is_valid(), "%s = %s" % change)

@@ -9,8 +9,8 @@ Nach jedem Meilenstein: Bericht, dann auf „Weiter“ warten.
 | M3 | Hauptquartier, Bauphasen, Holz- und Steinkette | **fertig** |
 | M4 | Nahrung, Bergbau, Metall, Werkzeuge, Geologen | **fertig** |
 | M5 | Militär, Gebiet, Kampf, Sieg | **fertig** |
-| M6 | KI, vollständige Partie | offen, als Nächstes |
-| M7 | Drei Völker, Hafen und Schiffe | offen |
+| M6 | KI, vollständige Partie | **fertig** |
+| M7 | Drei Völker, Hafen und Schiffe | offen, als Nächstes |
 | M8 | Finale Grafik, Sound, Tutorial, Balancing, Export | offen |
 
 ## M1: erledigt
@@ -74,9 +74,20 @@ Nach jedem Meilenstein: Bericht, dann auf „Weiter“ warten.
 - [x] Nebel zeigt fremde Bauwerke und Grenzen auf dem zuletzt gesehenen Stand
 - [x] Tests: Gebiet, jede Kampfphase samt Speichern, Zufallskriege, ganze Partie von der Startkarte bis zum Sieg, Umwandlung alter Stände
 
+## M6: erledigt
+
+- [x] Computergegner bauen, verbinden, erkunden, bilden Soldaten aus und greifen an, nur mit den Befehlen des Spielers
+- [x] Sie wissen nur, was ihr Reich gesehen hat, und bekommen nichts geschenkt
+- [x] Drei Stufen: Tempo, Länge des Friedens und Angriffslust
+- [x] Hauptmenü: 0 bis 3 Gegner und ihre Stärke
+- [x] Partien von Computer gegen Computer enden mit einem Sieger
+- [x] Verkehr: Gegenrichtung verhungert nicht mehr, frische Waren gehen direkt zum Besteller statt durchs Lager
+- [x] Eroberte Häuser ohne Straße bekommen Verstärkung zu Fuß
+- [x] Neue Siedler kommen dreimal so schnell nach
+- [x] Tests: Wirtschaft aus dem Nichts, Speichern mitten im Denken, Wissen, Friede, ganze Partie bis zum Sieg, Umwandlung alter Stände
+
 ## Vorgemerkt
 
-- M6: Bis dahin bleiben Gegner in ihrem Startgebiet; sie bauen nichts und greifen nicht an.
 - M7: Karte mit Fluss für das Wüstenvolk.
 - M8: Helligkeit der niedrigsten Browser-Stufe (ohne Schatten) angleichen.
 - M8: Uferlinie glätten, fernes Baummodell verfeinern, Bildrate auf dem Zielgerät messen.

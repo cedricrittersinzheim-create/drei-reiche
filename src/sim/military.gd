@@ -7,6 +7,8 @@ extends RefCounted
 ## nächste Wartende nach; ist das Haus leer, stürmt der Sieger hinein.
 
 const PLAN_INTERVAL: int = 10
+## Nur jede wievielte Planung einen Fußmarsch zu einem abgeschnittenen Haus sucht.
+const MARCH_PLANS: int = 40
 const CARE_INTERVAL: int = 20
 ## Kennungen für die Sicht marschierender Soldaten.
 const SIGHT_ID_BASE: int = 1 << 29
@@ -141,10 +143,25 @@ func _staff_buildings(player: int) -> void:
 			if store != null:
 				# An die Grenze gehen die Besten, ins Hinterland die Neuen.
 				_send(store, _take(store, is_at_border(building)), building)
+			elif building.holds_land and (_tick / PLAN_INTERVAL + building.id) % MARCH_PLANS == 0 and not economy.is_connected_to(building, stores):
+				_send_on_foot(stores, building, wanted - present - arriving.get(building.id, 0))
 		elif present > wanted and building.garrison.size() > 1 and building.besieger == 0 and economy.is_connected_to(building, stores):
 			var leaver: Settler = Settler.soldier(player, building.node, _take(building, false))
 			economy.register(leaver)
 			economy.send_home(leaver)
+
+
+## Verstärkung für ein gehaltenes Haus ohne Straße, etwa nach einer Eroberung
+## jenseits eines Gebirges: Sie läuft querfeldein aus dem nächsten Lager.
+func _send_on_foot(stores: Array[Building], building: Building, count: int) -> void:
+	var from: Building = null
+	for store: Building in stores:
+		if houses.soldier_count(store) > 0 and (from == null or grid.distance(store.node, building.node) < grid.distance(from.node, building.node)):
+			from = store
+	if from == null or _walk_route(from.node, houses.flag_of(building)).is_empty():
+		return
+	for i: int in mini(count, houses.soldier_count(from)):
+		_send(from, _take(from, is_at_border(building)), building)
 
 
 func _send(from: Building, state: Vector2i, to: Building) -> void:
@@ -216,14 +233,25 @@ func available(player: int, target: Building) -> int:
 	return total
 
 
+func _within_reach(sources: Array[Building], target: Building) -> Array[Building]:
+	var area: Dictionary[int, bool] = rules.walkable_area(houses.flag_of(target), data.attack_radius + DETOUR)
+	return sources.filter(func(building: Building) -> bool: return area.has(houses.flag_of(building)))
+
+
+## Verfügbare Soldaten, die auch einen Weg dorthin haben.
+func available_on_foot(player: int, target: Building) -> int:
+	var total: int = 0
+	for building: Building in _within_reach(_sources(player, target), target):
+		total += houses.soldier_count(building) - 1
+	return total
+
+
 ## Schickt die stärksten verfügbaren Soldaten los. Liefert einen Hinderungsgrund oder "".
 func attack(player: int, target: Building, count: int) -> String:
-	var gate: int = houses.flag_of(target)
 	var sources: Array[Building] = _sources(player, target)
 	if sources.is_empty():
 		return "Keine Soldaten in Reichweite. Ein Mann bleibt immer im Gebäude"
-	var area: Dictionary[int, bool] = rules.walkable_area(gate, data.attack_radius + DETOUR)
-	sources = sources.filter(func(building: Building) -> bool: return area.has(houses.flag_of(building)))
+	sources = _within_reach(sources, target)
 	if sources.is_empty():
 		return "Dorthin führt kein Weg"
 	var leaving: Dictionary[int, int] = {}

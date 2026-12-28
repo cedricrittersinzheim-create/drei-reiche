@@ -1,7 +1,7 @@
 extends SceneTree
 ## Startet das echte Spiel, bedient es über Eingabeereignisse und legt Bilder ab.
 ## Aufruf: godot --path . -s tools/shots.gd -- Zielordner [Szene ...]
-## Szenen: menue uebersicht baumodus vorschau strasse waren bauen siedlung industrie berg felder wirtschaft nebel nah
+## Szenen: menue uebersicht baumodus vorschau strasse waren bauen siedlung industrie berg felder wirtschaft nebel nah gegner
 ##         militaer kampf sieg
 
 const STARTERS: Array[StringName] = [&"holzfaeller", &"foerster", &"saegewerk", &"steinmetz", &"lagerhaus"]
@@ -23,7 +23,7 @@ func _run() -> void:
 	_folder = arguments[0]
 	var scenes: PackedStringArray = arguments.slice(1)
 	if scenes.is_empty():
-		scenes = ["menue", "uebersicht", "baumodus", "vorschau", "strasse", "waren", "bauen", "siedlung", "industrie", "berg", "felder", "wirtschaft", "nebel", "nah", "militaer", "kampf", "sieg"]
+		scenes = ["menue", "uebersicht", "baumodus", "vorschau", "strasse", "waren", "bauen", "siedlung", "industrie", "berg", "felder", "wirtschaft", "nebel", "nah", "militaer", "kampf", "sieg", "gegner"]
 	_main = (load("res://src/app/main.tscn") as PackedScene).instantiate()
 	root.add_child(_main)
 	await _frames(3)
@@ -117,6 +117,13 @@ func _scene(scene: String) -> void:
 		"militaer", "kampf", "sieg":
 			_war(scene)
 			rig.distance = 30.0 if scene == "militaer" else 14.0
+		"gegner":
+			_main.view.sim.add_ai(1, 2)
+			for i: int in 14000:
+				_main.view.sim.step()
+			_main.view.set_reveal_all(true)
+			rig.target = _main.view.space.node_position(_main.view.sim.map.starts[1])
+			rig.distance = 34.0
 		"nah":
 			rig.distance = 13.0
 			rig.target += Vector3(9.0, 0.0, -4.0)

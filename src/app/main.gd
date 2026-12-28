@@ -38,8 +38,13 @@ func show_menu(status: String = "") -> void:
 	_menu.load_requested.connect(load_game)
 
 
-func start_new_game(seed_value: int, size: int, players: int) -> void:
-	open_game(GameSim.new_game(data, seed_value, size, players))
+## level: Schwierigkeitsgrad aller Gegner; -1 = sie bleiben untätig, für Tests und Bilder.
+func start_new_game(seed_value: int, size: int, players: int, level: int = -1) -> void:
+	var sim: GameSim = GameSim.new_game(data, seed_value, size, players)
+	if level >= 0:
+		for player: int in range(1, players):
+			sim.add_ai(player, level)
+	open_game(sim)
 	hud.show_message("Karte mit Startwert %d" % seed_value)
 
 

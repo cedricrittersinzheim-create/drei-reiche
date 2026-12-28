@@ -61,6 +61,16 @@
 | 57 | Das Hauptquartier wird zerstört, nicht erobert. Besiegt ist, wer kein Gebiet mehr hält | Klares Ende; mit weiteren Militärgebäuden spielt man ohne Hauptquartier weiter. |
 | 58 | Je Lager bleiben 5 freie Siedler vom Militär verschont, einstellbar | Die Wirtschaft soll nicht am Heer ersticken. |
 | 59 | Katapulte, Fernkämpfer und Verwundete, die sich zurückziehen, gibt es nicht | Nicht Teil von M5. |
+| 60 | Die KI rechnet in der Simulation mit und wird gespeichert; sie gibt dieselben Befehle wie der Spieler | Gleicher Startwert ergibt dieselbe Partie. |
+| 61 | Die KI bekommt keine Waren, keine Sicht und keine schnelleren Siedler. Die Stufen unterscheiden sich in Tempo, Zahl der Baustellen, Dauer des Friedens und Angriffslust | Ein Gegner, der schummelt, ist nicht nachvollziehbar. |
+| 62 | Friede am Anfang: 60, 30 oder 15 Minuten. Er bindet nur die KI, nicht den Spieler | Zeit zum Aufbauen. Wer selbst früher angreift, darf das. |
+| 63 | Die KI nimmt eine volle Besatzung an, lernt aus jedem Angriff und wird mit jeder Kampfpause wagemutiger | Fremde Besatzungen sind nicht zu sehen; ohne Wagemut endete keine Partie. |
+| 64 | Computergegner kämpfen auch untereinander, Bündnisse gibt es nicht | Einfache Regel, letzter gewinnt. |
+| 65 | Neue Siedler kommen alle 15 statt 45 Sekunden | Ohne genug Träger und Arbeiter stand jede größere Siedlung still. |
+| 66 | Will auf beiden Seiten einer vollen Flagge eine Ware hinüber, tauscht der Träger sie | Sonst ließ ein starker Strom zum Lager die Gegenrichtung nie durch. |
+| 67 | Wartet im Lager noch ein Auftrag, übernimmt ihn die frische Ware und das Lager behält seine | Halbiert die Wege durch das Hauptquartier, in dem nur ein Mann Waren ausgibt. |
+| 68 | In alten Spielständen erwachen untätige Reiche auf mittlerer Stufe; ihr Friede beginnt beim Laden | Die Partie soll spannend weitergehen, aber nicht überfallen. |
+| 69 | Gehaltene Militärgebäude ohne Straßenanschluss bekommen Verstärkung querfeldein aus dem nächsten Lager | Sonst blieb jede Eroberung jenseits von Gebirge oder Landenge ohne Nachschub. |
 
 ## Offen
 

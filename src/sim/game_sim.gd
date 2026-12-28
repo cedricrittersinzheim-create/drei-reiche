@@ -25,6 +25,8 @@ var economy: Economy
 var forest: Forest
 var territory: Territory
 var military: Military
+## Computergegner. Wer fehlt, wird von einem Menschen gespielt oder bleibt untätig.
+var ai: Array[AiPlayer] = []
 var vision: Array[Vision] = []
 ## Dasselbe Verzeichnis wie transport.houses.all.
 var buildings: Dictionary[int, Building]:
@@ -93,6 +95,11 @@ func check_placement(node: int, player: int, id: StringName) -> int:
 	return reason
 
 
+## Übergibt einen Spieler dem Computer.
+func add_ai(player: int, level: int) -> void:
+	ai.append(AiPlayer.new(self, player, level))
+
+
 func player_count() -> int:
 	return vision.size()
 
@@ -123,6 +130,8 @@ func step() -> void:
 		if not sight.forgotten.is_empty():
 			remember(sight, sight.forgotten.keys())
 			sight.forgotten.clear()
+	for brain: AiPlayer in ai:
+		brain.step()
 
 
 ## Hält für einen Spieler fest, was auf den Knoten steht, die er nicht mehr sieht.
@@ -396,6 +405,7 @@ func to_dict() -> Dictionary:
 		"transport": transport.to_dict(),
 		"economy": economy.to_dict(),
 		"military": military.to_dict(),
+		"ai": ai.map(func(brain: AiPlayer) -> Array: return brain.to_array()),
 	}
 
 
@@ -429,6 +439,8 @@ static func from_dict(game_data: GameData, source: Dictionary) -> GameSim:
 	sim.territory = Territory.new(sim.economy, sim.vision)
 	sim.military = Military.new(sim.territory, sim.map_seed)
 	sim.military.restore(source["military"])
+	for entry: Array in source["ai"]:
+		sim.ai.append(AiPlayer.from_array(sim, entry))
 	return sim
 
 

@@ -70,6 +70,46 @@ func find_path(from: int, to: int, player: int) -> PackedInt32Array:
 	return _search(from, to, _is_free.bind(player), grid.count)
 
 
+## Beste Straße von einer der Flaggen bis vor eine Tür, in einer einzigen Suche.
+## flags: Knoten -> Gehzeit ab dort, die zum Weg hinzukommt. blocked bleibt frei.
+## Leer, wenn unter den nächsten limit Knoten keine Flagge erreichbar ist.
+func find_connection(door: int, flags: Dictionary[int, int], player: int, blocked: PackedInt32Array, limit: int) -> PackedInt32Array:
+	var cost: Dictionary[int, int] = {door: 0}
+	var previous: Dictionary[int, int] = {}
+	var closed: Dictionary[int, bool] = {}
+	var queue: IntHeap = IntHeap.new()
+	queue.push(0, door)
+	var best: int = HexGrid.NONE
+	var best_total: int = 0
+	while not queue.is_empty() and closed.size() < limit:
+		var node: int = queue.pop().y
+		if closed.has(node):
+			continue
+		if best != HexGrid.NONE and cost[node] >= best_total:
+			break
+		closed[node] = true
+		if flags.has(node) and node != door:
+			var total: int = cost[node] + flags[node]
+			if best == HexGrid.NONE or total < best_total:
+				best = node
+				best_total = total
+			continue
+		for dir: int in HexGrid.DIR_COUNT:
+			var next: int = grid.neighbor(node, dir)
+			if next == HexGrid.NONE or closed.has(next) or (not flags.has(next) and not _is_free(next, player)) or blocked.has(next) or not _edge_ok(node, dir):
+				continue
+			var through: int = cost[node] + step_ticks(node, next) + step_ticks(next, node)
+			if not cost.has(next) or through < cost[next]:
+				cost[next] = through
+				previous[next] = node
+				queue.push(through, next)
+	var path: PackedInt32Array = PackedInt32Array()
+	while best != HexGrid.NONE:
+		path.append(best)
+		best = previous.get(best, HexGrid.NONE)
+	return path
+
+
 ## Fußweg querfeldein: Nur Gebäude, Wasser und Steilhänge versperren ihn.
 ## reach begrenzt die Suche auf Ziele in der Nähe; so kostet ein unerreichbares wenig.
 func find_walk(from: int, to: int, reach: int = 0) -> PackedInt32Array:

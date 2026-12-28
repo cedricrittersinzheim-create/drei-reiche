@@ -2,12 +2,13 @@ class_name MainMenu
 extends CanvasLayer
 ## Hauptmenü: neue Partie einstellen, Spielstand laden, beenden.
 
-signal new_game_requested(seed_value: int, size: int, players: int)
+signal new_game_requested(seed_value: int, size: int, players: int, level: int)
 signal load_requested(slot: String)
 
 var _seed: LineEdit
 var _size: OptionButton
-var _players: OptionButton
+var _opponents: OptionButton
+var _level: OptionButton
 var _status: Label
 var _data: GameData
 
@@ -42,12 +43,19 @@ func setup(data: GameData) -> void:
 		_size.add_item(entry.name)
 	_size.select(mini(1, data.map_sizes.size() - 1))
 	column.add_child(_row("Kartengröße", _size))
-	_players = OptionButton.new()
-	for count: int in range(1, data.max_players + 1):
-		_players.add_item("%d" % count)
-	_players.select(mini(1, data.max_players - 1))
-	_players.tooltip_text = "Anzahl der Startgebiete auf der Karte. Gegner handeln noch nicht."
-	column.add_child(_row("Startgebiete", _players))
+	_opponents = OptionButton.new()
+	for count: int in data.max_players:
+		_opponents.add_item("keine" if count == 0 else "%d" % count)
+	_opponents.select(mini(1, data.max_players - 1))
+	_opponents.tooltip_text = "Vom Computer gesteuerte Reiche. Jedes kämpft gegen jedes."
+	column.add_child(_row("Gegner", _opponents))
+	_level = OptionButton.new()
+	for level: AiRules.Level in data.ai.levels:
+		_level.add_item("%s (Friede %d Minuten)" % [level.name, level.peace_ticks / data.ticks_per_second / 60])
+	_level.select(data.ai.default_level)
+	_level.tooltip_text = "Stärkere Gegner bauen schneller und greifen früher und mutiger an.\nWaren oder Wissen bekommen sie nicht geschenkt."
+	column.add_child(_row("Stärke", _level))
+	_opponents.item_selected.connect(func(index: int) -> void: _level.disabled = index == 0)
 	_seed = LineEdit.new()
 	_seed.placeholder_text = "leer = zufällig"
 	_seed.tooltip_text = "Zahl oder Wort. Gleicher Startwert ergibt dieselbe Karte."
@@ -91,4 +99,4 @@ func _start() -> void:
 		value = absi(text.to_int()) & SimRng.MASK
 	elif not text.is_empty():
 		value = text.hash() & SimRng.MASK
-	new_game_requested.emit(value, _data.map_sizes[_size.selected].size, _players.selected + 1)
+	new_game_requested.emit(value, _data.map_sizes[_size.selected].size, _opponents.selected + 1, _level.selected)

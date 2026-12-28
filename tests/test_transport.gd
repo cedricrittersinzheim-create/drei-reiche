@@ -340,3 +340,24 @@ func test_version_4_save_is_converted() -> void:
 	check(post.holds_land, "Jetzt zieht ein Soldat ein")
 	var copy: SaveGame.LoadResult = SaveGame.decode(data, SaveGame.encode(sim))
 	check_eq(copy.sim.checksum(), sim.checksum(), "Lässt sich im neuen Format speichern")
+
+
+## Stand aus M5: Das zweite Reich war untätig und erwacht nun.
+func test_version_5_save_is_converted() -> void:
+	var data: GameData = GameData.load_default()
+	var result: SaveGame.LoadResult = SaveGame.decode(data, FileAccess.get_file_as_bytes("res://tests/fixtures/stand_v5.sav"))
+	check_eq(result.error, "", "Alter Spielstand lässt sich laden")
+	var sim: GameSim = result.sim
+	_check_all(sim, "Umgewandelter Stand")
+	check_eq(sim.ai.size(), 1, "Ein Computergegner")
+	check_eq(sim.ai[0].player, 1, "Das zweite Reich")
+	var before: int = _count_houses(sim, 1)
+	_run(sim, 1500)
+	_check_all(sim, "Nach dem Erwachen")
+	check(_count_houses(sim, 1) > before, "Der Gegner baut")
+	var copy: SaveGame.LoadResult = SaveGame.decode(data, SaveGame.encode(sim))
+	check_eq(copy.sim.checksum(), sim.checksum(), "Lässt sich im neuen Format speichern")
+
+
+func _count_houses(sim: GameSim, player: int) -> int:
+	return sim.buildings.values().filter(func(building: Building) -> bool: return building.player == player).size()

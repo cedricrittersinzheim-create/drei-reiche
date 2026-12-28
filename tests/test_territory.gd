@@ -94,3 +94,12 @@ func test_fog_remembers_last_known_state() -> void:
 	sim.queue(SimCommand.create(K.DEV_REMOVE_SCOUTS, 0))
 	sim.step()
 	check_eq(sight.known_kind[node], WorldMap.Obj.NONE, "Nach neuem Hinsehen berichtigt")
+
+
+func test_cut_off_post_gets_reinforcements_on_foot() -> void:
+	var sim: GameSim = _two_realms()
+	var post: Building = _post(sim, 0, &"militaer_3", Vector2i(9, 0), [Vector2i(0, 4)])
+	_adjust(sim, K.SET_MILITARY, &"interior", 5)
+	_until(sim, 4000, func() -> bool: return post.garrison.size() == 6, "Verstärkung ohne Straße")
+	check(sim.transport.network.segments.is_empty(), "Es gibt keine Straße")
+	_check_all(sim, "Danach")

@@ -27,11 +27,12 @@ Ohne Grafikkarte: `xvfb-run -a -s "-screen 0 1600x900x24"` voranstellen (Softwar
   - `Houses` Gebäudeverzeichnis und Bedarf, `Economy` Baustellen, Betriebe, Lager und Siedler, `Forest` Bäume und Felder.
   - `Production` was ein Betrieb als Nächstes herstellt und woran es hakt, `PlayerSettings` Vorgaben des Spielers.
   - `Territory` wem welches Land gehört und was beim Verlust untergeht, `Military` Soldaten, Angriff und Sieg.
+  - `ai/` Computergegner: `AiPlayer` entscheidet und gibt Befehle, `AiSites` sucht Bauplätze und Straßen, `AiRules` Vorgaben aus `data/ai.json`.
   - `DepositPlacer` Vorkommen, `Geology` Schilder des Geologen, `Wildlife` Wild und Fische.
 - `src/view/` 3D-Darstellung. Liest die Simulation, ändert sie nie.
 - `src/ui/` Oberfläche. `src/app/` Einstieg, Tastenbelegung, Taktgeber.
 - `assets/models/` Ersatzmodelle, siehe `ASSETS.md`.
-- `tests/` je Datei ein eigener Prozess, laufen parallel. `EconomyCase` Hilfen für Betriebe, `MilitaryCase` zwei Reiche auf ebener Karte, `SettlementBuilder` baut Siedlungen wie ein Spieler.
+- `tests/` je Datei ein eigener Prozess, laufen parallel. `EconomyCase` Hilfen für Betriebe, `AiCase` Partien mit Computergegnern, `MilitaryCase` zwei Reiche auf ebener Karte, `SettlementBuilder` baut Siedlungen wie ein Spieler.
 
 ## Feste Regeln
 

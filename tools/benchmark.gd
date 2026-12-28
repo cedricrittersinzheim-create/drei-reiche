@@ -1,13 +1,13 @@
 extends SceneTree
 ## Messwerte ohne Grafik: godot --headless --path . -s tools/benchmark.gd [-- Teil ...]
-## Teile: karten verkehr siedlungen krieg
+## Teile: karten verkehr siedlungen krieg gegner
 
 
 func _initialize() -> void:
 	var data: GameData = GameData.load_default()
 	var parts: PackedStringArray = OS.get_cmdline_user_args()
 	if parts.is_empty():
-		parts = ["karten", "verkehr", "siedlungen", "krieg"]
+		parts = ["karten", "verkehr", "siedlungen", "krieg", "gegner"]
 	if parts.has("karten"):
 		_maps(data)
 	if parts.has("verkehr"):
@@ -16,6 +16,8 @@ func _initialize() -> void:
 		_settlements(data)
 	if parts.has("krieg"):
 		_war(data)
+	if parts.has("gegner"):
+		_opponents(data)
 	quit()
 
 
@@ -80,6 +82,24 @@ func _war(data: GameData) -> void:
 		fallen += count
 	print("Krieg: %d Gebäude, %d Angriffe, höchstens %d Soldaten draußen, %d Gefallene | Takt %.3f ms, langsamster %.2f ms" % [
 		sim.buildings.size(), orders, most, fallen, (Time.get_ticks_usec() - begin) / 4000000.0, slowest / 1000.0])
+
+
+## Drei starke Computergegner in den ersten zehn Minuten.
+func _opponents(data: GameData) -> void:
+	var sim: GameSim = GameSim.new_game(data, 1, 96, 4)
+	for player: int in range(1, 4):
+		sim.add_ai(player, data.ai.levels.size() - 1)
+	var begin: int = Time.get_ticks_usec()
+	var slowest: int = 0
+	var late: int = 0
+	for i: int in 12000:
+		var before: int = Time.get_ticks_usec()
+		sim.step()
+		var spent: int = Time.get_ticks_usec() - before
+		slowest = maxi(slowest, spent)
+		late += 1 if spent > 1000000 / data.ticks_per_second else 0
+	print("Gegner: %d Gebäude, %d Abschnitte | Takt %.3f ms, langsamster %.2f ms, %d Takte zu lang" % [
+		sim.buildings.size(), sim.transport.network.segments.size(), (Time.get_ticks_usec() - begin) / 12000000.0, slowest / 1000.0, late])
 
 
 ## Vier Siedlungen mit vielen Betrieben, die bauen und arbeiten.

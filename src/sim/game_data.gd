@@ -198,6 +198,7 @@ var source_max_waiting: int
 var load_window: int
 var pack_animal_load: int
 var max_players: int
+var ai: AiRules = AiRules.new()
 
 
 static func load_default() -> GameData:
@@ -205,15 +206,17 @@ static func load_default() -> GameData:
 		_read_json("res://data/terrain.json"),
 		_read_json("res://data/rules.json"),
 		_read_json("res://data/buildings.json"),
-		_read_json("res://data/wares.json"))
+		_read_json("res://data/wares.json"),
+		_read_json("res://data/ai.json"))
 
 
-static func from_dictionaries(terrain: Dictionary, rules: Dictionary, building_data: Dictionary, ware_data: Dictionary) -> GameData:
+static func from_dictionaries(terrain: Dictionary, rules: Dictionary, building_data: Dictionary, ware_data: Dictionary, ai_data: Dictionary) -> GameData:
 	var data: GameData = GameData.new()
 	data._parse_terrains(terrain)
 	data._parse_wares(ware_data)
 	data._parse_rules(rules)
 	data._parse_buildings(building_data)
+	data._parse_ai(ai_data)
 	return data
 
 
@@ -538,6 +541,70 @@ func _parse_wares(source: Dictionary) -> void:
 		errors.append("wares: Eine Ware zur Beförderung fehlt.")
 	if wares.is_empty():
 		errors.append("wares: Mindestens eine Ware nötig.")
+
+
+func _parse_ai(source: Dictionary) -> void:
+	_check_file(source)
+	for item: Variant in _array(source, "levels", "ai"):
+		var entry: Dictionary = _entry(item, "ai.levels")
+		var level: AiRules.Level = AiRules.Level.new()
+		level.id = StringName(_text(entry, "id", "ai.levels"))
+		var path: String = "ai.levels.%s" % level.id
+		level.name = _text(entry, "name", path)
+		level.think_ticks = _integer(entry, "think_ticks", path, 10, 100000)
+		level.max_sites = _integer(entry, "max_sites", path, 1, 100)
+		level.peace_ticks = _integer(entry, "peace_ticks", path, 0, 10000000)
+		level.attack_percent = _integer(entry, "attack_percent", path, 50, 1000)
+		level.patience_ticks = _integer(entry, "patience_ticks", path, 1, 1000000)
+		if String(level.id) == str(source.get("default_level")):
+			ai.default_level = ai.levels.size()
+		ai.levels.append(level)
+	if not ai.levels.any(func(level: AiRules.Level) -> bool: return String(level.id) == str(source.get("default_level"))):
+		errors.append("ai: 'default_level' nennt keinen vorhandenen Schwierigkeitsgrad.")
+	ai.plan = _building_list(source, "plan")
+	ai.repeat = _building_list(source, "repeat")
+	ai.core_steps = _integer(source, "core_steps", "ai", 0, maxi(0, ai.plan.size()))
+	ai.board_reserve = _integer(source, "board_reserve", "ai", 0, 1000)
+	ai.stone_low = _integer(source, "stone_low", "ai", 0, 1000)
+	ai.min_settlers = _integer(source, "min_settlers", "ai", 1, 1000)
+	ai.reserve = _integer(source, "reserve", "ai", 0, max_reserve)
+	ai.plenty = _integer(source, "plenty", "ai", 1, 100000)
+	ai.max_rounds = _integer(source, "max_rounds", "ai", 0, 100)
+	ai.samples = _integer(source, "samples", "ai", 1, 1000)
+	ai.finalists = _integer(source, "finalists", "ai", 1, ai.samples)
+	ai.retry_ticks = _integer(source, "retry_ticks", "ai", 1, 1000000)
+	ai.military_base = _integer(source, "military_base", "ai", 0, 100)
+	ai.houses_per_post = _integer(source, "houses_per_post", "ai", 1, 100)
+	ai.idle_soldiers = _integer(source, "idle_soldiers", "ai", 0, 10000)
+	var shares: Dictionary = _entry(source.get("shares"), "ai.shares")
+	for key: String in shares:
+		var parts: PackedStringArray = key.split(":")
+		var type: int = _ware(parts[0], parts[0], "ai.shares")
+		var user: BuildingDef = buildings.get(StringName(parts[1])) if parts.size() == 2 else null
+		if type >= 0 and (user == null or user.work == null or user.work.input_for(type) == null):
+			errors.append("ai.shares: '%s' passt nicht zusammen." % key)
+		ai.shares[StringName(key)] = _integer(shares, key, "ai.shares", 0, max_share)
+	for key: String in ["limits", "tool_targets"]:
+		var amounts: Dictionary = _entry(source.get(key), "ai." + key)
+		for id: String in amounts:
+			var type: int = _ware(id, id, "ai." + key)
+			if key == "limits":
+				ai.limits[StringName(id)] = _integer(amounts, id, "ai.limits", 0, 100000)
+			else:
+				ai.tool_targets[StringName(id)] = _integer(amounts, id, "ai.tool_targets", 0, max_tool_target)
+				if type >= 0 and not wares[type].is_tool:
+					errors.append("ai.tool_targets: '%s' ist kein Werkzeug." % id)
+
+
+func _building_list(source: Dictionary, key: String) -> Array[StringName]:
+	var result: Array[StringName] = []
+	for id: Variant in _array(source, key, "ai"):
+		var def: BuildingDef = buildings.get(StringName(str(id)))
+		if def == null or def.headquarters or def.military != null or (def.work == null and not def.storage):
+			errors.append("ai.%s: '%s' ist kein Betrieb und kein Lager." % [key, id])
+		else:
+			result.append(def.id)
+	return result
 
 
 func _check_file(source: Dictionary) -> void:

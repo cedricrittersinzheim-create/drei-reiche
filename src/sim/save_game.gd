@@ -3,7 +3,7 @@ extends RefCounted
 ## Versionierte Spielstände: Kennung, Version, Prüfsumme, komprimierte Daten.
 
 const MAGIC: String = "DREIREICHE"
-const VERSION: int = 5
+const VERSION: int = 6
 const QUICK_SLOT: String = "schnell"
 const AUTO_SLOT: String = "auto"
 
@@ -64,6 +64,8 @@ static func decode(game_data: GameData, bytes: PackedByteArray) -> LoadResult:
 		_upgrade_to_4(game_data, state)
 	if version < 5:
 		_upgrade_to_5(game_data, state)
+	if version < 6:
+		_upgrade_to_6(game_data, state)
 	result.sim = GameSim.from_dict(game_data, state)
 	if version < 4:
 		result.sim.claim_start_territory()
@@ -82,6 +84,16 @@ static func decode(game_data: GameData, bytes: PackedByteArray) -> LoadResult:
 					result.sim.remember(sight, [node])
 			sight.forgotten.clear()
 	return result
+
+
+## Version 6 brachte Computergegner. In alten Partien erwachen die bisher
+## untätigen Reiche auf mittlerer Stufe; der Friede beginnt dann erst.
+static func _upgrade_to_6(game_data: GameData, state: Dictionary) -> void:
+	var brains: Array[Array] = []
+	for player: int in range(1, (state["vision"] as Array).size()):
+		if state["transport"]["realms"][player] != Houses.Realm.DEFEATED:
+			brains.append(AiPlayer.fresh_state(player, game_data.ai.default_level, state["seed"], state["tick"]))
+	state["ai"] = brains
 
 
 ## Version 5 brachte Militär und Gebiet. Sicht und Startgebiet hängen nun am

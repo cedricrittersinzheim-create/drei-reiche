@@ -18,9 +18,12 @@ Steuerung: WASD bewegen, Q/E drehen, Mausrad zoomen, Leertaste Baumodus, R Stra�
 5. G drücken und eine Flagge am Berg anklicken: Der Geologe zeigt mit Schildern, wo Kohle, Eisen, Gold und Granit liegen.
 6. Kohle- und Eisenbergwerk, Eisenschmelze und Schlosserei liefern fehlende Werkzeuge. Verteilung und Vorräte regelt das Wirtschaftsfenster (T).
 7. Militärgebäude nahe der Grenze bauen und anschließen: Zieht ein Soldat ein, wächst dein Land. Neue Soldaten brauchen Bier, Schwert und Schild, Münzen befördern sie.
-8. Ein gegnerisches Militärgebäude anklicken, Soldaten wählen, angreifen. Wer kein Land mehr hält, ist besiegt.
-9. Ohne Werkzeug ein Gebäude anklicken: Das Fenster zeigt Bestand und woran es hakt.
+8. Gegner baut der Computer auf. Zahl und Stärke stellst du im Hauptmenü ein; während des Friedens greifen sie nicht an.
+9. Ein gegnerisches Militärgebäude anklicken, Soldaten wählen, angreifen. Wer kein Land mehr hält, ist besiegt.
+10. Ohne Werkzeug ein Gebäude anklicken: Das Fenster zeigt Bestand und woran es hakt.
 
 ![Zweikampf vor einem gegnerischen Wachturm](docs/screenshots/kampf.jpg)
+
+![Siedlung eines Computergegners](docs/screenshots/gegner.jpg)
 
 ![Bergbau mit Schildern des Geologen](docs/screenshots/bergbau.jpg)
