@@ -155,7 +155,8 @@ func _placeholder(key: String) -> Mesh:
 		"frame_5_1", "frame_5_2", "frame_5_3", "frame_6_1", "frame_6_2", "frame_6_3":
 			_frame(builder, FRAME_SIZE[int(key[6])], int(key[8]))
 		_:
-			push_error("Unbekannte Modellkennung: " + key)
+			if not IndustryModels.build(key, builder, self):
+				push_error("Unbekannte Modellkennung: " + key)
 	return builder.build()
 
 

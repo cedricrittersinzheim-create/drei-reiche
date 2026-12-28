@@ -165,8 +165,13 @@ func _collect(node: int, batches: Dictionary[String, Batch]) -> void:
 			else:
 				var stage: int = 1 + building.steps_done * 3 / _sim.transport.houses.total_steps(building)
 				_add(batches, "frame_%d_%d" % [def.size, mini(stage, 3)], place, DOOR_YAW, 1.0, owner_color, 0.5)
+		WorldMap.Obj.FIELD:
+			_add(batches, "field_%d" % _map.object_data[node], place, 0.0, 1.0, Color.WHITE, tone)
 		WorldMap.Obj.NONE:
 			_collect_decoration(node, random, batches)
+	var sign: Geology.Sign = _sim.economy.geology.signs.get(node)
+	if sign != null and sign.player == _player:
+		_add(batches, "sign_%d_%d" % [sign.kind, sign.level], _on_ground(place + Vector3(-0.35, 0.0, 0.35)), 0.3, 1.0, Color.WHITE, 0.5)
 	if _map.owner[node] != WorldMap.NO_OWNER and _is_border(node) and _map.object_kind[node] != WorldMap.Obj.FLAG:
 		if _map.heights[node] >= _sim.data.sea_level:
 			_add(batches, "border", _on_ground(place + Vector3(0.35, 0.0, 0.3)), 0.0, 1.0, owner_color, 0.5)

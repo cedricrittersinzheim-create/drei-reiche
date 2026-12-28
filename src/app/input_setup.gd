@@ -13,6 +13,7 @@ const KEYS: Dictionary[StringName, Array] = {
 	&"baumodus": [KEY_SPACE, KEY_B],
 	&"werkzeug_flagge": [KEY_F],
 	&"werkzeug_strasse": [KEY_R],
+	&"werkzeug_geologe": [KEY_G],
 	&"warenliste": [KEY_T],
 	&"werkzeug_abriss": [KEY_X],
 	&"abbrechen": [KEY_ESCAPE],

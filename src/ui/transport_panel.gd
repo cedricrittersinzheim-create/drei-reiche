@@ -1,5 +1,5 @@
 class_name TransportPanel
-extends PanelContainer
+extends ScrollContainer
 ## Transportreihenfolge: Was oben steht, holen die Träger zuerst.
 
 const REFRESH_SECONDS: float = 0.4
@@ -14,7 +14,8 @@ func setup(view: GameView) -> void:
 	var column: VBoxContainer = VBoxContainer.new()
 	column.add_theme_constant_override("separation", 4)
 	add_child(column)
-	column.add_child(UiTheme.label("Transportreihenfolge", 18, UiTheme.OCHRE))
+	horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	column.add_child(UiTheme.label("Was oben steht, holen die Träger zuerst.", 13, UiTheme.PAPER_DIM))
 	var head: HBoxContainer = _row(column)
 	for text: String in ["Ware", "im Lager", "unterwegs"]:
 		head.add_child(_cell(text, 13, UiTheme.PAPER_DIM))
@@ -38,7 +39,7 @@ func _row(parent: Control) -> HBoxContainer:
 
 func _cell(text: String, size_in_pixels: int, color: Color) -> Label:
 	var cell: Label = UiTheme.label(text, size_in_pixels, color)
-	cell.custom_minimum_size.x = 78.0
+	cell.custom_minimum_size.x = 84.0
 	return cell
 
 
@@ -56,7 +57,7 @@ func _move(at: int, step: int) -> void:
 
 func _process(delta: float) -> void:
 	_elapsed += delta
-	if visible and _elapsed >= REFRESH_SECONDS:
+	if is_visible_in_tree() and _elapsed >= REFRESH_SECONDS:
 		_elapsed = 0.0
 		refresh()
 

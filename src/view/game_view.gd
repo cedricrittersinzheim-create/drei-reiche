@@ -3,7 +3,7 @@ extends Node3D
 ## Verbindet Simulation und Darstellung: verteilt Änderungen an die Ansichten
 ## und übersetzt Mauseingaben in Befehle. Ändert die Simulation nie direkt.
 
-enum Tool { NONE, FLAG, BUILDING, DEMOLISH, ROAD }
+enum Tool { NONE, FLAG, BUILDING, DEMOLISH, ROAD, GEOLOGIST }
 
 signal build_mode_changed(active: bool)
 signal tool_changed
@@ -238,6 +238,8 @@ func _update_target() -> void:
 	var allowed: bool = target_reason == BuildRules.Reason.OK
 	if tool == Tool.ROAD:
 		_find_road()
+	elif tool == Tool.GEOLOGIST:
+		_preview.show_marker(target_node, allowed)
 	elif tool == Tool.FLAG:
 		_preview.show_flag(target_node, allowed)
 	else:
@@ -245,9 +247,9 @@ func _update_target() -> void:
 		_preview.show_building(target_node, _library.house_key(def), sim.rules.footprint(target_node, def.size), allowed)
 
 
-## Straßen rasten zuerst auf eine benachbarte Flagge ein.
+## Straßen und Geologen rasten zuerst auf eine benachbarte Flagge ein.
 func _snap_to_flag() -> bool:
-	if tool != Tool.ROAD:
+	if tool != Tool.ROAD and tool != Tool.GEOLOGIST:
 		return false
 	for near: int in sim.map.grid.nodes_in_radius(hovered_node, SNAP_RADIUS):
 		if sim.map.object_kind[near] == WorldMap.Obj.FLAG and sim.map.owner[near] == PLAYER:
@@ -283,6 +285,9 @@ func _use_road(with_flags: bool) -> void:
 func _check(node: int) -> int:
 	if tool == Tool.ROAD:
 		return sim.transport.rules.check_end(node, PLAYER)
+	if tool == Tool.GEOLOGIST:
+		var is_flag: bool = sim.map.object_kind[node] == WorldMap.Obj.FLAG and sim.map.owner[node] == PLAYER
+		return BuildRules.Reason.OK if is_flag else BuildRules.Reason.NEEDS_FLAG
 	if tool == Tool.FLAG:
 		return sim.rules.check_flag(node, PLAYER)
 	return sim.rules.check_building(node, PLAYER, sim.data.buildings[selected_building].size)
@@ -346,6 +351,9 @@ func _use_tool(shift: bool) -> void:
 			give_order(SimCommand.Kind.PLACE_BUILDING, target_node, selected_building)
 		Tool.DEMOLISH:
 			give_order(SimCommand.Kind.DEMOLISH, target_node)
+		Tool.GEOLOGIST:
+			if target_reason == BuildRules.Reason.OK:
+				give_order(SimCommand.Kind.SEND_GEOLOGIST, target_node)
 		Tool.ROAD:
 			_use_road(shift)
 		Tool.NONE:
@@ -359,6 +367,8 @@ func _key(event: InputEvent) -> void:
 		select_tool(Tool.FLAG)
 	elif event.is_action("werkzeug_strasse"):
 		select_tool(Tool.ROAD)
+	elif event.is_action("werkzeug_geologe"):
+		select_tool(Tool.GEOLOGIST)
 	elif event.is_action("werkzeug_abriss"):
 		select_tool(Tool.DEMOLISH)
 	elif event.is_action("kamera_start"):

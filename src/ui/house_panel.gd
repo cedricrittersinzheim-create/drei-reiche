@@ -80,6 +80,9 @@ static func status_text(sim: GameSim, building: Building) -> String:
 		if crew == null:
 			if not _is_connected(sim, building):
 				return "Keine Straße zu einem Lager"
+			var tool: int = def.work.tool if building.phase == Building.Phase.DONE else Settler.NOTHING
+			if tool >= 0 and sim.transport.houses.stored(building.player, tool) == 0:
+				return "Es fehlt ein Werkzeug: %s" % sim.data.wares[tool].name
 			return "Wartet auf einen freien Siedler" if sim.transport.houses.free_settlers(building.player) == 0 else "Ein Siedler wird gerufen"
 		if crew.task == Settler.Task.TRAVEL:
 			return "%s ist unterwegs" % _worker_name(building, def)
@@ -93,13 +96,41 @@ static func status_text(sim: GameSim, building: Building) -> String:
 		return "Freie Siedler: %d, Lasttiere: %d" % [building.settlers, building.animals]
 	if def.work == null:
 		return "Fertig, aber noch ohne Aufgabe"
-	if building.exhausted:
-		return "%s findet nichts mehr zu tun" % def.work.worker
-	if def.work.input >= 0 and crew.task == Settler.Task.INSIDE and crew.timer == 0 and building.stock[def.work.input] == 0:
-		return "%s wartet auf %s" % [def.work.worker, sim.data.wares[def.work.input].name]
-	if crew.task == Settler.Task.INSIDE and def.work.action != "craft":
-		return "%s ruht sich aus" % def.work.worker
+	if building.product != Building.NOTHING:
+		return "%s arbeitet: %s" % [def.work.worker, "Lasttier" if building.product == Building.ANIMAL else sim.data.wares[building.product].name]
+	if crew.task == Settler.Task.INSIDE:
+		var problem: String = _problem(sim, building, def.work)
+		if not problem.is_empty():
+			return problem
+		if not def.work.is_indoor():
+			return "%s ruht sich aus" % def.work.worker
 	return "%s arbeitet" % def.work.worker
+
+
+static func _problem(sim: GameSim, building: Building, work: GameData.WorkDef) -> String:
+	if work.is_indoor():
+		match sim.economy.production.obstacle(building):
+			Production.Obstacle.NO_DEPOSIT:
+				return "Das Vorkommen ist erschöpft"
+			Production.Obstacle.NO_ORDER:
+				return "Kein Werkzeug gewünscht, siehe Werkzeugvorrat (T)"
+			Production.Obstacle.LIMIT:
+				return "Der Vorrat reicht, siehe Bestandsgrenzen (T)"
+			Production.Obstacle.INPUT:
+				var names: PackedStringArray = PackedStringArray()
+				for input: GameData.InputDef in work.inputs:
+					if not Array(input.types).any(func(type: int) -> bool: return building.stock[type] > 0):
+						names.append(input_name(sim.data, input))
+				return "%s wartet auf %s" % [work.worker, " und ".join(names)]
+		return ""
+	if not work.outputs.is_empty() and sim.economy.production.is_enough(building.player, work.outputs[0]):
+		return "Der Vorrat reicht, siehe Bestandsgrenzen (T)"
+	return "%s findet nichts mehr zu tun" % work.worker if building.exhausted else ""
+
+
+## "Nahrung", wenn mehrere Waren recht sind, sonst der Name der Ware.
+static func input_name(data: GameData, input: GameData.InputDef) -> String:
+	return data.wares[input.types[0]].name if input.types.size() == 1 else "Nahrung"
 
 
 static func _worker_name(building: Building, def: GameData.BuildingDef) -> String:
@@ -128,7 +159,22 @@ func _ware_text(building: Building, def: GameData.BuildingDef) -> String:
 			if cost > 0:
 				lines.append("%s: %d von %d geliefert" % [wares[type].name, building.stock[type] + building.built_in[type], cost])
 		elif def.storage:
-			lines.append("%s: %d" % [wares[type].name, building.stock[type]])
-		elif def.work != null and def.work.input == type:
-			lines.append("%s: %d von %d vorrätig" % [wares[type].name, building.stock[type], def.work.input_stock])
+			if building.stock[type] > 0:
+				lines.append("%s: %d" % [wares[type].name, building.stock[type]])
+	if def.storage and building.phase == Building.Phase.DONE:
+		return _in_columns(lines)
+	if def.work != null and building.phase == Building.Phase.DONE:
+		for input: GameData.InputDef in def.work.inputs:
+			var amount: int = 0
+			for type: int in input.types:
+				amount += building.stock[type]
+			lines.append("%s: %d von %d vorrätig" % [input_name(_view.sim.data, input), amount, input.stock])
 	return "\n".join(lines)
+
+
+## Zwei Waren je Zeile, damit volle Lager ins Bild passen.
+static func _in_columns(lines: PackedStringArray) -> String:
+	var rows: PackedStringArray = PackedStringArray()
+	for i: int in range(0, lines.size(), 2):
+		rows.append("   ".join(lines.slice(i, i + 2)))
+	return "\n".join(rows)

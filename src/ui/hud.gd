@@ -42,8 +42,8 @@ var _tooltip_title: Label
 var _tooltip_text: Label
 var _performance: Label
 var _developer: PanelContainer
-var _transport: TransportPanel
-var _transport_toggle: Button
+var _economy: EconomyPanel
+var _economy_toggle: Button
 var _house: HousePanel
 var _stock: Label
 var _active_tab: int = BuildRules.BuildClass.SMALL
@@ -63,7 +63,7 @@ func setup(view: GameView, runner: SimRunner, visuals: VisualConfig) -> void:
 	_create_tooltip()
 	_create_performance()
 	_create_developer_panel()
-	_create_transport_panel()
+	_create_economy_panel()
 	_create_house_panel()
 	_view.build_mode_changed.connect(_on_build_mode_changed)
 	_view.tool_changed.connect(_on_tool_changed)
@@ -84,10 +84,10 @@ func _create_top_bar() -> void:
 	_build_toggle.toggle_mode = true
 	_build_toggle.tooltip_text = "Raster und Bauplätze zeigen (Leertaste)"
 	row.add_child(_build_toggle)
-	_transport_toggle = UiTheme.button("Waren", _toggle_transport)
-	_transport_toggle.toggle_mode = true
-	_transport_toggle.tooltip_text = "Transportreihenfolge (T)"
-	row.add_child(_transport_toggle)
+	_economy_toggle = UiTheme.button("Wirtschaft", _toggle_economy)
+	_economy_toggle.toggle_mode = true
+	_economy_toggle.tooltip_text = "Transport, Verteilung, Werkzeuge und Vorräte (T)"
+	row.add_child(_economy_toggle)
 	row.add_child(VSeparator.new())
 	for entry: Array in [[0, "Pause", "Pause (P)"], [1, "1×", "Normales Tempo (1)"], [2, "2×", "Doppeltes Tempo (2)"], [4, "4×", "Vierfaches Tempo (3)"]]:
 		var value: int = entry[0]
@@ -129,6 +129,7 @@ func _create_build_panel() -> void:
 	var tools: HBoxContainer = HBoxContainer.new()
 	column.add_child(tools)
 	for entry: Array in [[GameView.Tool.ROAD, "Straße", "Straße bauen (R)"], [GameView.Tool.FLAG, "Flagge", "Flagge setzen (F)"],
+			[GameView.Tool.GEOLOGIST, "Geologe", "Geologen zu einer Flagge am Berg schicken (G)"],
 			[GameView.Tool.DEMOLISH, "Abriss", "Straße, Flagge oder Gebäude entfernen (X)"]]:
 		var kind: int = entry[0]
 		var button: Button = UiTheme.button(str(entry[1]), func() -> void:
@@ -136,6 +137,7 @@ func _create_build_panel() -> void:
 		button.toggle_mode = true
 		button.tooltip_text = str(entry[2])
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.add_theme_font_size_override("font_size", 14)
 		tools.add_child(button)
 		_tool_buttons[kind] = button
 	var tabs: HBoxContainer = HBoxContainer.new()
@@ -209,6 +211,19 @@ func _cost_text(def: GameData.BuildingDef) -> String:
 	return ", ".join(parts)
 
 
+## Nötiges Werkzeug und Zutaten in einer Zeile.
+func _need_text(def: GameData.BuildingDef) -> String:
+	if def.work == null:
+		return ""
+	var data: GameData = _view.sim.data
+	var parts: PackedStringArray = PackedStringArray()
+	for input: GameData.InputDef in def.work.inputs:
+		parts.append(HousePanel.input_name(data, input))
+	if def.work.tool >= 0:
+		parts.append("%s (%d im Lager)" % [data.wares[def.work.tool].name, _view.sim.transport.houses.stored(GameView.PLAYER, def.work.tool)])
+	return "" if parts.is_empty() else "\nBraucht: " + ", ".join(parts)
+
+
 func _toggle_building(id: StringName) -> void:
 	if _view.tool == GameView.Tool.BUILDING and _view.selected_building == id:
 		_view.select_tool(GameView.Tool.NONE)
@@ -228,8 +243,11 @@ func _on_tool_changed() -> void:
 		button.set_pressed_no_signal(_view.tool == GameView.Tool.BUILDING and button.get_meta("id") == _view.selected_building)
 	match _view.tool:
 		GameView.Tool.BUILDING:
-			_description.text = _view.sim.data.buildings[_view.selected_building].description \
+			var def: GameData.BuildingDef = _view.sim.data.buildings[_view.selected_building]
+			_description.text = def.description + _need_text(def) \
 				+ "\nLinksklick steckt den Bauplatz ab, Rechtsklick bricht ab. Gebaut wird, sobald eine Straße zum Lager führt."
+		GameView.Tool.GEOLOGIST:
+			_description.text = "Klicke eine Flagge nahe am Berg an. Ein Siedler mit Hammer untersucht die Umgebung und stellt Schilder auf."
 		GameView.Tool.FLAG:
 			_description.text = "Flaggen brauchen mindestens zwei Kanten Abstand. Auf einer Straße teilen sie den Abschnitt: Mehr Träger, mehr Durchsatz."
 		GameView.Tool.ROAD:
@@ -322,14 +340,17 @@ func _create_developer_panel() -> void:
 	_developer.visible = false
 
 
-func _create_transport_panel() -> void:
-	_transport = TransportPanel.new()
-	_root.add_child(_transport)
-	_transport.setup(_view)
-	_transport.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
-	_transport.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_transport.grow_vertical = Control.GROW_DIRECTION_BOTH
-	_transport.visible = false
+func _create_economy_panel() -> void:
+	_economy = EconomyPanel.new()
+	_root.add_child(_economy)
+	_economy.setup(_view)
+	_economy.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
+	_economy.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_economy.grow_vertical = Control.GROW_DIRECTION_BOTH
+	# Meldungen darüber und Minimap darunter bleiben sichtbar.
+	_economy.offset_top -= 40.0
+	_economy.offset_bottom -= 40.0
+	_economy.visible = false
 
 
 func _create_house_panel() -> void:
@@ -338,9 +359,9 @@ func _create_house_panel() -> void:
 	_house.setup(_view)
 
 
-func _toggle_transport() -> void:
-	_transport.visible = not _transport.visible
-	_transport_toggle.set_pressed_no_signal(_transport.visible)
+func _toggle_economy() -> void:
+	_economy.visible = not _economy.visible
+	_economy_toggle.set_pressed_no_signal(_economy.visible)
 
 
 func set_speed(value: int) -> void:
@@ -367,10 +388,15 @@ func _process(_delta: float) -> void:
 func _update_stock() -> void:
 	var houses: Houses = _view.sim.transport.houses
 	var parts: PackedStringArray = PackedStringArray()
-	for id: StringName in [&"staemme", &"bretter", &"steine"] as Array[StringName]:
+	for id: StringName in [&"staemme", &"bretter", &"steine", &"kohle", &"eisen"] as Array[StringName]:
 		var type: int = _view.sim.data.ware_index(id)
 		parts.append("%s %d" % [_view.sim.data.wares[type].name, houses.stored(GameView.PLAYER, type)])
-	parts.append("Freie Siedler %d" % houses.free_settlers(GameView.PLAYER))
+	var food: int = 0
+	for type: int in _view.sim.data.wares.size():
+		if _view.sim.data.wares[type].is_food:
+			food += houses.stored(GameView.PLAYER, type)
+	parts.append("Nahrung %d" % food)
+	parts.append("Siedler %d" % houses.free_settlers(GameView.PLAYER))
 	var text: String = "   ".join(parts)
 	if _stock.text != text:
 		_stock.text = text
@@ -378,7 +404,10 @@ func _update_stock() -> void:
 
 func _update_tooltip() -> void:
 	var node: int = _view.target_node
-	_tooltip.visible = _view.build_mode and node != HexGrid.NONE \
+	var sign: Geology.Sign = _view.sim.economy.geology.signs.get(node)
+	if sign != null and sign.player != GameView.PLAYER:
+		sign = null
+	_tooltip.visible = (_view.build_mode or sign != null) and node != HexGrid.NONE \
 		and _view.sim.vision[GameView.PLAYER].state_of(node) != Vision.State.UNKNOWN
 	if not _tooltip.visible:
 		return
@@ -398,6 +427,10 @@ func _update_tooltip() -> void:
 				_tooltip_text.text = "%d Kanten, Gehzeit %.0f s" % [_view.road_path.size() - 1,
 					float(sim.transport.rules.path_ticks(_view.road_path)) / sim.data.ticks_per_second]
 			_tooltip_text.add_theme_color_override("font_color", UiTheme.GREEN if good else UiTheme.RED)
+		GameView.Tool.GEOLOGIST:
+			_tooltip_title.text = "Geologe"
+			_tooltip_text.text = "Von hier aus den Berg untersuchen" if good else BuildRules.REASON_TEXT[_view.target_reason]
+			_tooltip_text.add_theme_color_override("font_color", UiTheme.GREEN if good else UiTheme.RED)
 		GameView.Tool.BUILDING, GameView.Tool.FLAG:
 			_tooltip_title.text = "Flagge" if _view.tool == GameView.Tool.FLAG else sim.data.buildings[_view.selected_building].name
 			_tooltip_text.text = BuildRules.REASON_TEXT[_view.target_reason]
@@ -405,10 +438,18 @@ func _update_tooltip() -> void:
 		_:
 			_tooltip_title.text = _describe_node(node)
 			_tooltip_text.text = "%s, Höhe %d" % [terrain_name, sim.map.heights[node] - sim.data.sea_level]
+			if sign != null:
+				_tooltip_text.text += "\nGeologe: %s" % _describe_sign(sign)
 			_tooltip_text.add_theme_color_override("font_color", UiTheme.PAPER_DIM)
 	_tooltip.reset_size()
 	var mouse: Vector2 = _root.get_local_mouse_position() + Vector2(22.0, 18.0)
 	_tooltip.position = mouse.min(_root.size - _tooltip.size - Vector2(8.0, 8.0))
+
+
+static func _describe_sign(sign: Geology.Sign) -> String:
+	if sign.level == 0:
+		return "nichts gefunden"
+	return "%s %s" % [["wenig", "einiges an", "viel"][sign.level - 1], Economy.DEPOSIT_NAME[sign.kind]]
 
 
 func _describe_node(node: int) -> String:
@@ -418,6 +459,8 @@ func _describe_node(node: int) -> String:
 			return "Baum" if sim.map.tree_stage(node) == sim.data.tree_stages - 1 else "Junger Baum"
 		WorldMap.Obj.ROCK:
 			return "Felsen (Vorrat %d)" % sim.map.rock_amount(node)
+		WorldMap.Obj.FIELD:
+			return "Reifes Getreidefeld" if sim.map.object_data[node] == Forest.RIPE else "Getreidefeld"
 		WorldMap.Obj.FLAG:
 			return _describe_flag(sim.transport.network.flags[node])
 		WorldMap.Obj.ROAD:
@@ -460,7 +503,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	elif event.is_action("laden"):
 		load_requested.emit()
 	elif event.is_action("warenliste"):
-		_toggle_transport()
+		_toggle_economy()
 	elif event.is_action("leistung"):
 		_performance.visible = not _performance.visible
 	elif event.is_action("entwickler"):

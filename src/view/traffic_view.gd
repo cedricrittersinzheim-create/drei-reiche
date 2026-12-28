@@ -63,6 +63,9 @@ func refresh(fraction: float) -> void:
 	for settler: Settler in _economy.settlers.values():
 		if _is_visible(settler.node()):
 			_draw_settler(settler, fraction)
+	for animal: Wildlife.Animal in _economy.wildlife.animals.values():
+		if _is_visible(animal.node):
+			_draw_animal(animal, fraction)
 	for building: Building in _transport.houses.all.values():
 		if building.phase == Building.Phase.CONSTRUCTION and _is_visible(building.node):
 			_draw_material(building)
@@ -164,6 +167,16 @@ func _draw_settler(settler: Settler, fraction: float) -> void:
 		_draw(_ware_keys[settler.load], pose * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.43, 0.22)), Color.WHITE)
 
 
+func _draw_animal(animal: Wildlife.Animal, fraction: float) -> void:
+	if animal.next != animal.node:
+		var t: float = (animal.progress + fraction) / _transport.rules.step_ticks(animal.node, animal.next)
+		_draw("deer", _walk_pose(animal.node, animal.next, minf(t, 1.0)), Color.WHITE)
+		return
+	# Beim Grasen neigt es sich leicht.
+	var pose: Transform3D = Transform3D(Basis(Vector3.UP, animal.id * 2.4), _space.node_position(animal.node))
+	_draw("deer", pose * Transform3D(Basis(Vector3.RIGHT, 0.12), Vector3.ZERO), Color.WHITE)
+
+
 static func _busy_pose(place: Vector3, yaw: float, time: float) -> Transform3D:
 	return Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, maxf(sin(time * 0.5), 0.0) * 0.38), place)
 
@@ -176,6 +189,8 @@ func _settler_key(settler: Settler) -> String:
 			return "person_level"
 		Settler.Job.BUILDER:
 			return "person_build"
+		Settler.Job.GEOLOGIST:
+			return "person_geologist"
 		Settler.Job.WORKER:
 			if settler.house != 0:
 				return "person_%s" % _transport.houses.def_of(_transport.houses.all[settler.house]).work.action
