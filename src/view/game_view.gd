@@ -129,10 +129,15 @@ func select_tool(new_tool: int, building: StringName = &"") -> void:
 	selected_building = building
 	var wanted: int = BuildRules.BuildClass.NONE
 	if tool == Tool.BUILDING:
-		wanted = sim.data.buildings[building].size
+		wanted = people().buildings[building].size
 	_overlay.set_wanted_size(wanted)
 	_update_target()
 	tool_changed.emit()
+
+
+## Das Volk des Spielers.
+func people() -> GameData.PeopleDef:
+	return sim.transport.houses.people_of(PLAYER)
 
 
 func select_house(id: int) -> void:
@@ -259,8 +264,8 @@ func _update_target() -> void:
 	elif tool == Tool.FLAG:
 		_preview.show_flag(target_node, allowed)
 	else:
-		var def: GameData.BuildingDef = sim.data.buildings[selected_building]
-		_preview.show_building(target_node, _library.house_key(def), sim.rules.footprint(target_node, def.size), allowed)
+		var def: GameData.BuildingDef = people().buildings[selected_building]
+		_preview.show_building(target_node, AssetLibrary.house_key(def, people().id), sim.rules.footprint(target_node, def.size), allowed)
 
 
 ## Straßen und Geologen rasten zuerst auf eine benachbarte Flagge ein.

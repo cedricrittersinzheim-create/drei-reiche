@@ -121,7 +121,7 @@ static func _check_houses(sim: GameSim, errors: PackedStringArray) -> void:
 	for building: Building in sim.buildings.values():
 		if building.crew != 0 and (not sim.economy.settlers.has(building.crew) or sim.economy.settlers[building.crew].house != building.id):
 			errors.append("Gebäude %d wartet auf niemanden" % building.id)
-		var def: GameData.BuildingDef = sim.data.buildings[building.type]
+		var def: GameData.BuildingDef = sim.transport.houses.def_of(building)
 		if sim.map.owner[building.node] != building.player or sim.map.owner[sim.transport.houses.flag_of(building)] != building.player:
 			errors.append("Gebäude %d steht auf fremdem Land" % building.id)
 		_check_military(sim, building, def, errors)

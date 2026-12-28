@@ -28,6 +28,10 @@
     {"id": "bogen", "name": "Bogen", "use": "tool"},
     {"id": "zange", "name": "Zange", "use": "tool"},
     {"id": "nudelholz", "name": "Nudelholz", "use": "tool"},
-    {"id": "beil", "name": "Beil", "use": "tool"}
+    {"id": "beil", "name": "Beil", "use": "tool"},
+    {"id": "honig", "name": "Honig"},
+    {"id": "met", "name": "Met", "use": "recruit"},
+    {"id": "ziegel", "name": "Ziegel"},
+    {"id": "datteln", "name": "Datteln", "use": "food"}
   ]
 }

@@ -26,8 +26,15 @@ func setup(view: GameView) -> void:
 	_add_page(column, "Verteilung", _list("Anteil je Betrieb an einer knappen Ware, 0 = keine Lieferung. Baustellen gehen immer vor.", _shares()))
 	_add_page(column, "Werkzeuge", _list("So viele Werkzeuge hält der Schlosser vorrätig. Was ein Betrieb gerade braucht, fertigt er ohnehin zuerst.", _tools()))
 	_add_page(column, "Vorräte", _list("Ab diesem Bestand im Lager pausieren die Betriebe, die diese Ware herstellen.", _limits()))
-	_add_page(column, "Militär", _list("Besatzung: 0 = ein Mann, %d = volles Haus. Die Grenze ist überall, wo ein gegnerisches Militärgebäude in Angriffsweite liegt. Soldat wird, wer im Hauptquartier Bier, Schwert und Schild vorfindet; so viele freie Siedler bleiben davon verschont." % view.sim.data.max_level, _military()))
+	_add_page(column, "Militär", _list("Besatzung: 0 = ein Mann, %d = volles Haus. Die Grenze ist überall, wo ein gegnerisches Militärgebäude in Angriffsweite liegt. Soldat wird, wer im Hauptquartier %s vorfindet; so viele freie Siedler bleiben davon verschont." % [view.sim.data.max_level, _recruit_text()], _military()))
 	_show(0)
+
+
+func _recruit_text() -> String:
+	var names: PackedStringArray = PackedStringArray()
+	for type: int in _view.people().recruits:
+		names.append(_view.sim.data.wares[type].name)
+	return ", ".join(names)
 
 
 func _add_page(column: VBoxContainer, title: String, page: Control) -> void:
@@ -74,8 +81,7 @@ func _shares() -> Array[SettingsList.Entry]:
 	var result: Array[SettingsList.Entry] = []
 	for type: int in data.wares.size():
 		var consumers: Array[GameData.BuildingDef] = []
-		for id: StringName in data.building_order:
-			var def: GameData.BuildingDef = data.buildings[id]
+		for def: GameData.BuildingDef in _view.people().buildings.values():
 			if def.work != null and def.work.input_for(type) != null:
 				consumers.append(def)
 		if consumers.size() < 2:
@@ -122,7 +128,7 @@ func _limits() -> Array[SettingsList.Entry]:
 	var data: GameData = _view.sim.data
 	var result: Array[SettingsList.Entry] = []
 	for type: int in data.wares.size():
-		if not data.wares[type].is_tool:
+		if not data.wares[type].is_tool and _view.people().uses[type] == 1:
 			var entry: SettingsList.Entry = _entry(SimCommand.Kind.SET_STOCK_LIMIT, data.wares[type].id, data.wares[type].name, type, HIGHEST_LIMIT)
 			entry.read = func() -> int: return _settings().limits[type]
 			entry.step = LIMIT_STEP

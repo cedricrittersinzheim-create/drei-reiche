@@ -13,7 +13,7 @@ const LONGEST_ROAD: int = 14
 ## Liefert das Gebäude oder null, wenn kein Platz mit Anschluss frei ist.
 static func add(sim: GameSim, player: int, id: StringName, finished: bool = false, toward: int = HexGrid.NONE) -> Building:
 	var start: int = sim.map.starts[player]
-	var work: GameData.WorkDef = sim.data.buildings[id].work
+	var work: GameData.WorkDef = sim.transport.houses.people_of(player).buildings[id].work
 	var wanted: int = 0
 	if work != null:
 		wanted = WorldMap.Deposit.FISH if work.action == "fish" else work.deposit

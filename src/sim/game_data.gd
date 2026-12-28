@@ -68,6 +68,23 @@ class BuildingDef:
 	var storage: bool = false
 	## Steht von Anfang an und kann weder gebaut noch abgerissen werden.
 	var headquarters: bool = false
+	## Völker, die es bauen; leer = alle.
+	var peoples: Array[StringName] = []
+
+
+## Ein Volk: seine Gebäude samt eigenen Kosten und Abläufen.
+class PeopleDef:
+	extends RefCounted
+	var id: StringName
+	var name: String
+	var description: String
+	## Alles, was dieses Volk bauen kann, in der Reihenfolge der Datendatei.
+	var buildings: Dictionary[StringName, BuildingDef] = {}
+	## Ein Siedler braucht je eine dieser Waren, um Soldat zu werden.
+	var recruits: PackedInt32Array = PackedInt32Array()
+	var start_wares: PackedInt32Array = PackedInt32Array()
+	## 1 für jede Ware, die bei diesem Volk vorkommt.
+	var uses: PackedByteArray = PackedByteArray()
 
 
 class MilitaryDef:
@@ -98,7 +115,7 @@ class WareDef:
 	var name: String
 	var is_tool: bool = false
 	var is_food: bool = false
-	## Ein Siedler braucht je eine davon, um Soldat zu werden.
+	## Kann ein Volk für die Ausbildung von Soldaten verlangen.
 	var is_recruiting: bool = false
 
 
@@ -119,6 +136,8 @@ class MapSize:
 var errors: PackedStringArray = PackedStringArray()
 var terrains: Array[TerrainDef] = []
 var buildings: Dictionary[StringName, BuildingDef] = {}
+## Das Volk von Reichen, für die keines gewählt ist, steht an erster Stelle.
+var peoples: Array[PeopleDef] = []
 ## Reihenfolge der Datendatei, für Menüs.
 var building_order: Array[StringName] = []
 ## Reihenfolge ist zugleich die anfängliche Transportreihenfolge.
@@ -207,21 +226,31 @@ static func load_default() -> GameData:
 		_read_json("res://data/rules.json"),
 		_read_json("res://data/buildings.json"),
 		_read_json("res://data/wares.json"),
-		_read_json("res://data/ai.json"))
+		_read_json("res://data/ai.json"),
+		_read_json("res://data/peoples.json"))
 
 
-static func from_dictionaries(terrain: Dictionary, rules: Dictionary, building_data: Dictionary, ware_data: Dictionary, ai_data: Dictionary) -> GameData:
+static func from_dictionaries(terrain: Dictionary, rules: Dictionary, building_data: Dictionary, ware_data: Dictionary, ai_data: Dictionary, people_data: Dictionary) -> GameData:
 	var data: GameData = GameData.new()
 	data._parse_terrains(terrain)
 	data._parse_wares(ware_data)
 	data._parse_rules(rules)
 	data._parse_buildings(building_data)
+	data._parse_peoples(people_data, building_data)
 	data._parse_ai(ai_data)
 	return data
 
 
 func is_valid() -> bool:
 	return errors.is_empty()
+
+
+## Das Volk mit dieser Kennung; ohne Angabe das erste.
+func people(id: StringName) -> PeopleDef:
+	for entry: PeopleDef in peoples:
+		if entry.id == id:
+			return entry
+	return peoples[0]
 
 
 ## Nummer einer Ware oder -1.
@@ -395,44 +424,13 @@ func _parse_military(source: Dictionary) -> void:
 func _parse_buildings(source: Dictionary) -> void:
 	_check_file(source)
 	for item: Variant in _array(source, "buildings", "buildings"):
-		var entry: Dictionary = _entry(item, "buildings")
-		var def: BuildingDef = BuildingDef.new()
-		def.id = StringName(_text(entry, "id", "buildings"))
-		var path: String = "buildings.%s" % def.id
-		def.name = _text(entry, "name", path)
-		def.description = _text(entry, "description", path)
-		var size_index: int = SIZES.find(_text(entry, "size", path))
-		if size_index < 0:
-			errors.append("%s: Unbekannte Größe." % path)
-			size_index = 0
-		def.size = [BuildRules.BuildClass.SMALL, BuildRules.BuildClass.MEDIUM, BuildRules.BuildClass.LARGE,
-			BuildRules.BuildClass.MINE, BuildRules.BuildClass.HARBOR][size_index]
-		var cost: Dictionary = _entry(entry.get("cost"), path + ".cost")
-		var total: int = 0
-		for ware: String in ["bretter", "steine"]:
-			var amount: int = _integer(cost, ware, path + ".cost", 0, 50)
-			def.cost[StringName(ware)] = amount
-			total += amount
-		def.storage = _flag(entry, "storage", path)
-		def.headquarters = _flag(entry, "headquarters", path)
+		var def: BuildingDef = _parse_building(_entry(item, "buildings"), "buildings.")
 		if def.headquarters:
 			if not headquarters.is_empty() or not def.storage or def.size != BuildRules.BuildClass.LARGE:
-				errors.append("%s: Es muss genau ein großes Hauptquartier mit Lager geben." % path)
+				errors.append("buildings.%s: Es muss genau ein großes Hauptquartier mit Lager geben." % def.id)
 			headquarters = def.id
-		if entry.has("work"):
-			def.work = _parse_work(_entry(entry["work"], path + ".work"), path + ".work")
-		if entry.has("military"):
-			var military: Dictionary = _entry(entry["military"], path + ".military")
-			def.military = MilitaryDef.new()
-			def.military.soldiers = _integer(military, "soldiers", path + ".military", 1, 100)
-			def.military.coins = _integer(military, "coins", path + ".military", 1, 100)
-			def.military.radius = _integer(military, "radius", path + ".military", 2, 30)
-			if def.work != null or def.storage:
-				errors.append("%s: Ein Militärgebäude kann nicht zugleich Betrieb oder Lager sein." % path)
-		if total == 0 and not def.headquarters:
-			errors.append("%s: Baukosten dürfen nicht leer sein." % path)
 		if buildings.has(def.id):
-			errors.append("%s: Kennung doppelt vergeben." % path)
+			errors.append("buildings.%s: Kennung doppelt vergeben." % def.id)
 			continue
 		buildings[def.id] = def
 		if not def.headquarters:
@@ -447,6 +445,129 @@ func _parse_buildings(source: Dictionary) -> void:
 			found = found or def.size == size_index + BuildRules.BuildClass.SMALL
 		if not found:
 			errors.append("buildings: Kein Gebäude der Größe '%s'." % SIZES[size_index])
+
+
+func _parse_building(entry: Dictionary, prefix: String) -> BuildingDef:
+	var def: BuildingDef = BuildingDef.new()
+	def.id = StringName(_text(entry, "id", prefix))
+	var path: String = prefix + def.id
+	def.name = _text(entry, "name", path)
+	def.description = _text(entry, "description", path)
+	var size_index: int = SIZES.find(_text(entry, "size", path))
+	if size_index < 0:
+		errors.append("%s: Unbekannte Größe." % path)
+		size_index = 0
+	def.size = [BuildRules.BuildClass.SMALL, BuildRules.BuildClass.MEDIUM, BuildRules.BuildClass.LARGE,
+		BuildRules.BuildClass.MINE, BuildRules.BuildClass.HARBOR][size_index]
+	var cost: Dictionary = _entry(entry.get("cost"), path + ".cost")
+	for ware: String in cost:
+		_ware(ware, ware, path + ".cost")
+		var amount: int = _integer(cost, ware, path + ".cost", 0, 50)
+		if amount > 0:
+			def.cost[StringName(ware)] = amount
+	def.storage = _flag(entry, "storage", path)
+	def.headquarters = _flag(entry, "headquarters", path)
+	if entry.has("peoples"):
+		for people_id: Variant in _array(entry, "peoples", path):
+			def.peoples.append(StringName(str(people_id)))
+	if entry.has("work"):
+		def.work = _parse_work(_entry(entry["work"], path + ".work"), path + ".work")
+	if entry.has("military"):
+		var military: Dictionary = _entry(entry["military"], path + ".military")
+		def.military = MilitaryDef.new()
+		def.military.soldiers = _integer(military, "soldiers", path + ".military", 1, 100)
+		def.military.coins = _integer(military, "coins", path + ".military", 1, 100)
+		def.military.radius = _integer(military, "radius", path + ".military", 2, 30)
+		if def.work != null or def.storage:
+			errors.append("%s: Ein Militärgebäude kann nicht zugleich Betrieb oder Lager sein." % path)
+	if def.cost.is_empty() and not def.headquarters:
+		errors.append("%s: Baukosten dürfen nicht leer sein." % path)
+	return def
+
+
+## Jedes Volk bekommt eine eigene Gebäudeliste: die gemeinsamen Angaben mit
+## seinen Änderungen darüber.
+func _parse_peoples(source: Dictionary, building_source: Dictionary) -> void:
+	_check_file(source)
+	for item: Variant in _array(source, "peoples", "peoples"):
+		var entry: Dictionary = _entry(item, "peoples")
+		var def: PeopleDef = PeopleDef.new()
+		def.id = StringName(_text(entry, "id", "peoples"))
+		var path: String = "peoples.%s" % def.id
+		def.name = _text(entry, "name", path)
+		def.description = _text(entry, "description", path)
+		if peoples.any(func(other: PeopleDef) -> bool: return other.id == def.id):
+			errors.append("%s: Kennung doppelt vergeben." % path)
+		def.recruits = _ware_list(entry, "recruits", path)
+		for type: int in def.recruits:
+			if not wares[type].is_recruiting:
+				errors.append("%s: '%s' dient nicht der Ausbildung." % [path, wares[type].name])
+		def.start_wares = start_wares.duplicate()
+		var stock: Dictionary = _entry(entry.get("start_wares"), path + ".start_wares")
+		for id: String in stock:
+			var type: int = _ware(id, id, path + ".start_wares")
+			if type >= 0:
+				def.start_wares[type] = _integer(stock, id, path + ".start_wares", 0, 10000)
+		var changes: Dictionary = _entry(entry.get("changes"), path + ".changes")
+		for id: String in changes:
+			var changed: BuildingDef = buildings.get(StringName(id))
+			if changed == null or changed.headquarters or not _builds(changed, def.id):
+				errors.append("%s.changes: '%s' baut dieses Volk nicht." % [path, id])
+			for key: String in _entry(changes[id], path + ".changes"):
+				if key not in ["name", "description", "cost", "work"]:
+					errors.append("%s.changes.%s: '%s' lässt sich nicht ändern." % [path, id, key])
+		for raw: Variant in _array(building_source, "buildings", "buildings"):
+			var base: Dictionary = _entry(raw, "buildings")
+			var building: BuildingDef = buildings.get(StringName(str(base.get("id"))))
+			if building == null or not _builds(building, def.id):
+				continue
+			if changes.has(String(building.id)):
+				building = _parse_building(_changed(base, changes[String(building.id)]), path + ".changes.")
+			def.buildings[building.id] = building
+		_note_uses(def)
+		peoples.append(def)
+	if peoples.is_empty():
+		errors.append("peoples: Mindestens ein Volk nötig.")
+		peoples.append(PeopleDef.new())
+	for def: BuildingDef in buildings.values():
+		for id: StringName in def.peoples:
+			if not peoples.any(func(other: PeopleDef) -> bool: return other.id == id):
+				errors.append("buildings.%s: Unbekanntes Volk '%s'." % [def.id, id])
+		if def.military != null and not def.peoples.is_empty():
+			errors.append("buildings.%s: Militärgebäude wechseln den Besitzer und müssen allen Völkern offenstehen." % def.id)
+
+
+static func _builds(def: BuildingDef, people_id: StringName) -> bool:
+	return def.peoples.is_empty() or def.peoples.has(people_id)
+
+
+## Angaben zur Tätigkeit werden einzeln überschrieben, alles andere ganz.
+static func _changed(base: Dictionary, changes: Dictionary) -> Dictionary:
+	var result: Dictionary = base.duplicate(true)
+	for key: String in changes:
+		if key == "work" and changes[key] is Dictionary and base.get("work") is Dictionary:
+			result["work"].merge(changes[key], true)
+		else:
+			result[key] = changes[key]
+	return result
+
+
+func _note_uses(def: PeopleDef) -> void:
+	def.uses.resize(wares.size())
+	for type: int in wares.size():
+		if wares[type].is_tool or type == coin or def.start_wares[type] > 0 or def.recruits.has(type):
+			def.uses[type] = 1
+	for building: BuildingDef in def.buildings.values():
+		for id: StringName in building.cost:
+			if ware_index(id) >= 0:
+				def.uses[ware_index(id)] = 1
+		if building.work == null:
+			continue
+		for type: int in building.work.outputs:
+			def.uses[type] = 1
+		for input: InputDef in building.work.inputs:
+			for type: int in input.types:
+				def.uses[type] = 1
 
 
 func _parse_work(source: Dictionary, path: String) -> WorkDef:
@@ -561,9 +682,6 @@ func _parse_ai(source: Dictionary) -> void:
 		ai.levels.append(level)
 	if not ai.levels.any(func(level: AiRules.Level) -> bool: return String(level.id) == str(source.get("default_level"))):
 		errors.append("ai: 'default_level' nennt keinen vorhandenen Schwierigkeitsgrad.")
-	ai.plan = _building_list(source, "plan")
-	ai.repeat = _building_list(source, "repeat")
-	ai.core_steps = _integer(source, "core_steps", "ai", 0, maxi(0, ai.plan.size()))
 	ai.board_reserve = _integer(source, "board_reserve", "ai", 0, 1000)
 	ai.stone_low = _integer(source, "stone_low", "ai", 0, 1000)
 	ai.min_settlers = _integer(source, "min_settlers", "ai", 1, 1000)
@@ -576,32 +694,56 @@ func _parse_ai(source: Dictionary) -> void:
 	ai.military_base = _integer(source, "military_base", "ai", 0, 100)
 	ai.houses_per_post = _integer(source, "houses_per_post", "ai", 1, 100)
 	ai.idle_soldiers = _integer(source, "idle_soldiers", "ai", 0, 10000)
-	var shares: Dictionary = _entry(source.get("shares"), "ai.shares")
+	var special: Dictionary = _entry(source.get("peoples"), "ai.peoples")
+	for people_def: PeopleDef in peoples:
+		_parse_ai_plan(people_def, source, special.get(String(people_def.id), {}))
+	for id: String in special:
+		if not peoples.any(func(people_def: PeopleDef) -> bool: return String(people_def.id) == id):
+			errors.append("ai.peoples: Unbekanntes Volk '%s'." % id)
+
+
+## Vorgaben für ein Volk: Listen ersetzen die gemeinsamen, Zahlen kommen hinzu.
+func _parse_ai_plan(people_def: PeopleDef, common: Dictionary, special: Dictionary) -> void:
+	var path: String = "ai.%s" % people_def.id
+	var merged: Dictionary = common.duplicate(true)
+	for key: String in special:
+		if key not in ["plan", "repeat", "core_steps", "limits", "shares", "tool_targets"]:
+			errors.append("%s: Unbekannte Angabe '%s'." % [path, key])
+		elif special[key] is Dictionary and merged.get(key) is Dictionary:
+			merged[key].merge(special[key], true)
+		else:
+			merged[key] = special[key]
+	var plan: AiRules.Plan = AiRules.Plan.new()
+	plan.steps = _building_list(people_def, merged, "plan", path)
+	plan.repeat = _building_list(people_def, merged, "repeat", path)
+	plan.core_steps = _integer(merged, "core_steps", path, 0, maxi(0, plan.steps.size()))
+	var shares: Dictionary = _entry(merged.get("shares"), path + ".shares")
 	for key: String in shares:
 		var parts: PackedStringArray = key.split(":")
-		var type: int = _ware(parts[0], parts[0], "ai.shares")
-		var user: BuildingDef = buildings.get(StringName(parts[1])) if parts.size() == 2 else null
+		var type: int = _ware(parts[0], parts[0], path + ".shares")
+		var user: BuildingDef = people_def.buildings.get(StringName(parts[1])) if parts.size() == 2 else null
 		if type >= 0 and (user == null or user.work == null or user.work.input_for(type) == null):
-			errors.append("ai.shares: '%s' passt nicht zusammen." % key)
-		ai.shares[StringName(key)] = _integer(shares, key, "ai.shares", 0, max_share)
+			errors.append("%s.shares: '%s' passt nicht zusammen." % [path, key])
+		plan.shares[StringName(key)] = _integer(shares, key, path + ".shares", 0, max_share)
 	for key: String in ["limits", "tool_targets"]:
-		var amounts: Dictionary = _entry(source.get(key), "ai." + key)
+		var amounts: Dictionary = _entry(merged.get(key), "%s.%s" % [path, key])
 		for id: String in amounts:
-			var type: int = _ware(id, id, "ai." + key)
+			var type: int = _ware(id, id, "%s.%s" % [path, key])
 			if key == "limits":
-				ai.limits[StringName(id)] = _integer(amounts, id, "ai.limits", 0, 100000)
+				plan.limits[StringName(id)] = _integer(amounts, id, path + ".limits", 0, 100000)
 			else:
-				ai.tool_targets[StringName(id)] = _integer(amounts, id, "ai.tool_targets", 0, max_tool_target)
+				plan.tool_targets[StringName(id)] = _integer(amounts, id, path + ".tool_targets", 0, max_tool_target)
 				if type >= 0 and not wares[type].is_tool:
-					errors.append("ai.tool_targets: '%s' ist kein Werkzeug." % id)
+					errors.append("%s.tool_targets: '%s' ist kein Werkzeug." % [path, id])
+	ai.plans[people_def.id] = plan
 
 
-func _building_list(source: Dictionary, key: String) -> Array[StringName]:
+func _building_list(people_def: PeopleDef, source: Dictionary, key: String, path: String) -> Array[StringName]:
 	var result: Array[StringName] = []
-	for id: Variant in _array(source, key, "ai"):
-		var def: BuildingDef = buildings.get(StringName(str(id)))
+	for id: Variant in _array(source, key, path):
+		var def: BuildingDef = people_def.buildings.get(StringName(str(id)))
 		if def == null or def.headquarters or def.military != null or (def.work == null and not def.storage):
-			errors.append("ai.%s: '%s' ist kein Betrieb und kein Lager." % [key, id])
+			errors.append("%s.%s: '%s' ist für dieses Volk kein Betrieb und kein Lager." % [path, key, id])
 		else:
 			result.append(def.id)
 	return result

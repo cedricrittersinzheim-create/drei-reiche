@@ -191,14 +191,14 @@ func _collect(node: int, batches: Dictionary[String, Batch]) -> void:
 			var def: GameData.BuildingDef = _sim.data.buildings.values()[look & 63]
 			var building: Building = _sim.buildings[_map.object_ref[node]] if _is_live(node) else null
 			if look < 128:
-				_add(batches, _library.house_key(def), place, DOOR_YAW, 1.0, owner_color, 0.5)
+				_add(batches, AssetLibrary.house_key(def, _style_of(owner)), place, DOOR_YAW, 1.0, owner_color, 0.5)
 				if look >= 64 and def.military != null:
 					_add(batches, "banner_%s" % def.id, place, DOOR_YAW, 1.0, owner_color, 0.5)
 			elif building == null or building.steps_done == 0:
 				_add(batches, "site_%d" % def.size, place, DOOR_YAW, 1.0, owner_color, 0.5)
 			else:
 				var stage: int = 1 + building.steps_done * 3 / _sim.transport.houses.total_steps(building)
-				_add(batches, "frame_%d_%d" % [def.size, mini(stage, 3)], place, DOOR_YAW, 1.0, owner_color, 0.5)
+				_add(batches, AssetLibrary.styled("frame_%d_%d" % [def.size, mini(stage, 3)], _style_of(owner)), place, DOOR_YAW, 1.0, owner_color, 0.5)
 		WorldMap.Obj.FIELD:
 			_add(batches, "field_%d" % _building_look(node), place, 0.0, 1.0, Color.WHITE, tone)
 		WorldMap.Obj.NONE:
@@ -209,6 +209,11 @@ func _collect(node: int, batches: Dictionary[String, Batch]) -> void:
 	if owner != WorldMap.NO_OWNER and kind != WorldMap.Obj.FLAG and _is_border(node, owner):
 		if _map.heights[node] >= _sim.data.sea_level:
 			_add(batches, "border", _on_ground(place + Vector3(0.35, 0.0, 0.3)), 0.0, 1.0, owner_color, 0.5)
+
+
+## Volk, in dessen Stil der Besitzer baut.
+func _style_of(owner: int) -> StringName:
+	return _sim.transport.houses.peoples[owner] if owner != WorldMap.NO_OWNER else &""
 
 
 func _is_border(node: int, owner: int) -> bool:

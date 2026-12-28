@@ -3,7 +3,7 @@ extends RefCounted
 ## Versionierte Spielstände: Kennung, Version, Prüfsumme, komprimierte Daten.
 
 const MAGIC: String = "DREIREICHE"
-const VERSION: int = 6
+const VERSION: int = 7
 const QUICK_SLOT: String = "schnell"
 const AUTO_SLOT: String = "auto"
 
@@ -66,6 +66,8 @@ static func decode(game_data: GameData, bytes: PackedByteArray) -> LoadResult:
 		_upgrade_to_5(game_data, state)
 	if version < 6:
 		_upgrade_to_6(game_data, state)
+	if version < 7:
+		_upgrade_to_7(game_data, state)
 	result.sim = GameSim.from_dict(game_data, state)
 	if version < 4:
 		result.sim.claim_start_territory()
@@ -83,6 +85,41 @@ static func decode(game_data: GameData, bytes: PackedByteArray) -> LoadResult:
 				if sight.state_of(node) == Vision.State.EXPLORED:
 					result.sim.remember(sight, [node])
 			sight.forgotten.clear()
+	return result
+
+
+## Version 7 brachte drei Völker und vier Waren. Alle alten Reiche gehören zum
+## ersten Volk, dessen Gebäude unverändert sind.
+static func _upgrade_to_7(game_data: GameData, state: Dictionary) -> void:
+	var count: int = game_data.wares.size()
+	var transport: Dictionary = state["transport"]
+	var peoples: Array[String] = []
+	for player: Dictionary in state["vision"]:
+		peoples.append(String(game_data.peoples[0].id))
+	transport["peoples"] = peoples
+	for key: String in ["created", "delivered", "used", "lost"]:
+		transport[key] = _widened(transport[key], count)
+	transport["ranks"] = _more_ranks(transport["ranks"], count)
+	for settings: Array in transport["settings"]:
+		var limits: PackedInt32Array = settings[0]
+		while limits.size() < count:
+			limits.append(PlayerSettings.NO_LIMIT)
+		settings[0] = limits
+		settings[1] = _widened([settings[1]], count)[0]
+	for house: Array in transport["houses"]:
+		var amounts: Array = _widened([house[5], house[6]], count)
+		house[5] = amounts[0]
+		house[6] = amounts[1]
+
+
+## Neue Waren reihen sich hinten in die Transportreihenfolge ein.
+static func _more_ranks(lists: Array, count: int) -> Array[PackedInt32Array]:
+	var result: Array[PackedInt32Array] = []
+	for old: PackedInt32Array in lists:
+		var wide: PackedInt32Array = old.duplicate()
+		while wide.size() < count:
+			wide.append(wide.size())
+		result.append(wide)
 	return result
 
 
@@ -151,13 +188,7 @@ static func _upgrade_to_4(game_data: GameData, state: Dictionary) -> void:
 	transport["settings"] = settings
 	for key: String in ["created", "delivered", "used", "lost"]:
 		transport[key] = _widened(transport[key], count)
-	var ranks: Array[PackedInt32Array] = []
-	for old: PackedInt32Array in transport["ranks"]:
-		var wide: PackedInt32Array = old.duplicate()
-		while wide.size() < count:
-			wide.append(wide.size())
-		ranks.append(wide)
-	transport["ranks"] = ranks
+	transport["ranks"] = _more_ranks(transport["ranks"], count)
 	var crafting: Dictionary[int, Array] = {}
 	for house: Array in transport["houses"]:
 		var old_count: int = (house[5] as PackedInt32Array).size()

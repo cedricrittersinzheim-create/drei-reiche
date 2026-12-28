@@ -78,9 +78,13 @@ func refresh(fraction: float) -> void:
 		_write(_layers[key])
 
 
-## Wie viele Objekte einer Art gerade gezeichnet werden; für Tests.
+## Wie viele Objekte einer Art gerade gezeichnet werden, gleich in welchem Stil; für Tests.
 func drawn(key: String) -> int:
-	return _layers[key].multi.visible_instance_count if _layers.has(key) else 0
+	var total: int = 0
+	for name_with_style: String in _layers:
+		if name_with_style.split("@")[0] == key:
+			total += _layers[name_with_style].multi.visible_instance_count
+	return total
 
 
 func _is_visible(node: int) -> bool:
@@ -138,7 +142,7 @@ func _walk_pose(from: int, to: int, t: float) -> Transform3D:
 
 func _finish_carrier(segment: RoadSegment, carrier: Carrier, pose: Transform3D) -> void:
 	var is_animal: bool = carrier.kind == Carrier.Kind.PACK_ANIMAL
-	_draw("donkey" if is_animal else "carrier", pose, _visuals.player_colors[segment.player])
+	_draw("donkey" if is_animal else AssetLibrary.styled("carrier", _transport.houses.peoples[segment.player]), pose, _visuals.player_colors[segment.player])
 	if carrier.load != 0:
 		var hold: Vector3 = Vector3(0.0, 0.60, -0.02) if is_animal else Vector3(0.0, 0.43, 0.22)
 		_draw(_ware_keys[_transport.wares[carrier.load].type], pose * Transform3D(Basis.IDENTITY, hold), Color.WHITE)
@@ -210,9 +214,13 @@ static func _busy_pose(place: Vector3, yaw: float, time: float) -> Transform3D:
 
 
 func _settler_key(settler: Settler) -> String:
+	if settler.job == Settler.Job.PACK_ANIMAL:
+		return "donkey"
+	return AssetLibrary.styled(_figure(settler), _transport.houses.peoples[settler.player])
+
+
+func _figure(settler: Settler) -> String:
 	match settler.job:
-		Settler.Job.PACK_ANIMAL:
-			return "donkey"
 		Settler.Job.LEVELER:
 			return "person_level"
 		Settler.Job.BUILDER:

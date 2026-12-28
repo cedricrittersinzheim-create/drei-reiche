@@ -74,17 +74,15 @@ func step(tick: int) -> void:
 #region Ausbildung und Besatzung
 
 
-## Aus Siedler, Bier, Schwert und Schild wird ein Soldat.
+## Aus einem Siedler und der Ausrüstung seines Volkes wird ein Soldat.
 func _recruit(player: int) -> void:
 	for store: Building in houses.storages(player):
 		if store.settlers <= houses.settings[player].reserve:
 			continue
-		var equipment: PackedInt32Array = PackedInt32Array()
+		var equipment: PackedInt32Array = houses.people_of(player).recruits
 		var complete: bool = true
-		for type: int in data.wares.size():
-			if data.wares[type].is_recruiting:
-				equipment.append(type)
-				complete = complete and store.stock[type] > 0
+		for type: int in equipment:
+			complete = complete and store.stock[type] > 0
 		if not complete:
 			continue
 		for type: int in equipment:

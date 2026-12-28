@@ -188,10 +188,10 @@ func _show_tab(size_class: int) -> void:
 	for child: Node in _build_list.get_children():
 		child.queue_free()
 		_build_list.remove_child(child)
-	for id: StringName in _view.sim.data.building_order:
-		var def: GameData.BuildingDef = _view.sim.data.buildings[id]
-		if def.size != size_class:
+	for def: GameData.BuildingDef in _view.people().buildings.values():
+		if def.size != size_class or def.headquarters:
 			continue
+		var id: StringName = def.id
 		var button: Button = UiTheme.button("", func() -> void: _toggle_building(id))
 		button.toggle_mode = true
 		button.set_meta("id", id)
@@ -211,10 +211,8 @@ func _show_tab(size_class: int) -> void:
 
 func _cost_text(def: GameData.BuildingDef) -> String:
 	var parts: PackedStringArray = PackedStringArray()
-	if def.cost[&"bretter"] > 0:
-		parts.append("%d Bretter" % def.cost[&"bretter"])
-	if def.cost[&"steine"] > 0:
-		parts.append("%d Stein%s" % [def.cost[&"steine"], "" if def.cost[&"steine"] == 1 else "e"])
+	for id: StringName in def.cost:
+		parts.append("%d %s" % [def.cost[id], _view.sim.data.wares[_view.sim.data.ware_index(id)].name])
 	return ", ".join(parts)
 
 
@@ -250,7 +248,7 @@ func _on_tool_changed() -> void:
 		button.set_pressed_no_signal(_view.tool == GameView.Tool.BUILDING and button.get_meta("id") == _view.selected_building)
 	match _view.tool:
 		GameView.Tool.BUILDING:
-			var def: GameData.BuildingDef = _view.sim.data.buildings[_view.selected_building]
+			var def: GameData.BuildingDef = _view.people().buildings[_view.selected_building]
 			_description.text = def.description + _need_text(def) \
 				+ "\nLinksklick steckt den Bauplatz ab, Rechtsklick bricht ab. Gebaut wird, sobald eine Straße zum Lager führt."
 		GameView.Tool.GEOLOGIST:
@@ -435,8 +433,10 @@ func _process(_delta: float) -> void:
 func _update_stock() -> void:
 	var houses: Houses = _view.sim.transport.houses
 	var parts: PackedStringArray = PackedStringArray()
-	for id: StringName in [&"staemme", &"bretter", &"steine", &"kohle", &"eisen"] as Array[StringName]:
+	for id: StringName in [&"staemme", &"bretter", &"steine", &"ziegel", &"kohle", &"eisen"] as Array[StringName]:
 		var type: int = _view.sim.data.ware_index(id)
+		if _view.people().uses[type] == 0:
+			continue
 		parts.append("%s %d" % [_view.sim.data.wares[type].name, houses.stored(GameView.PLAYER, type)])
 	var food: int = 0
 	for type: int in _view.sim.data.wares.size():
@@ -485,7 +485,7 @@ func _update_tooltip() -> void:
 			_tooltip_text.text = "Von hier aus den Berg untersuchen" if good else BuildRules.REASON_TEXT[_view.target_reason]
 			_tooltip_text.add_theme_color_override("font_color", UiTheme.GREEN if good else UiTheme.RED)
 		GameView.Tool.BUILDING, GameView.Tool.FLAG:
-			_tooltip_title.text = "Flagge" if _view.tool == GameView.Tool.FLAG else sim.data.buildings[_view.selected_building].name
+			_tooltip_title.text = "Flagge" if _view.tool == GameView.Tool.FLAG else _view.people().buildings[_view.selected_building].name
 			_tooltip_text.text = BuildRules.REASON_TEXT[_view.target_reason]
 			_tooltip_text.add_theme_color_override("font_color", UiTheme.GREEN if good else UiTheme.RED)
 		_:
@@ -527,7 +527,7 @@ func _describe_node(node: int) -> String:
 			return "Straße mit Träger" + (" und Lasttier" if segment.carriers.size() > 1 else "")
 		WorldMap.Obj.BUILDING, WorldMap.Obj.BUILDING_PART:
 			var building: Building = sim.buildings[sim.map.object_ref[node]]
-			return "%s%s" % ["" if building.phase == Building.Phase.DONE else "Baustelle: ", sim.data.buildings[building.type].name]
+			return "%s%s" % ["" if building.phase == Building.Phase.DONE else "Baustelle: ", sim.transport.houses.def_of(building).name]
 	if sim.map.owner[node] != GameView.PLAYER:
 		return "Außerhalb deines Gebiets"
 	return CLASS_TEXT[sim.rules.classes[node]]

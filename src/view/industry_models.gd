@@ -9,6 +9,7 @@ const EARTH: Color = Color(0.40, 0.29, 0.19, 0.0)
 const DARK: Color = Color(0.10, 0.10, 0.11, 0.0)
 const PINK: Color = Color(0.90, 0.62, 0.55, 0.0)
 const BREAD: Color = Color(0.74, 0.47, 0.22, 0.0)
+const BRICK: Color = Color(0.72, 0.36, 0.23, 0.0)
 const FUR: Color = Color(0.60, 0.40, 0.23, 0.0)
 const SLATE: Color = Color(0.36, 0.39, 0.45, 0.0)
 const WATER: Color = Color(0.25, 0.48, 0.62, 0.0)
@@ -144,6 +145,32 @@ static func _workshop(id: String, b: MeshBuilder, base: AssetLibrary) -> bool:
 			base._house(b, medium, 0.9, Color(0.56, 0.46, 0.20, 0.0), false)
 			b.box(Vector3(-0.1, 1.0, 0.80), Vector3(0.34, 0.34, 0.05), Color(0.98, 0.78, 0.20, 0.0))
 			base._crates(b, Vector3(-1.35, 0.0, 0.2))
+		"koehlerei":
+			base._house(b, small, 0.6, Color(0.33, 0.27, 0.22, 0.0), false)
+			b.blob(Vector3(-1.05, 0.1, 0.35), Vector3(0.52, 0.55, 0.52), 1, 0.12, 9, DARK, EARTH, false)
+			b.box(Vector3(-1.05, 0.14, 0.85), Vector3(0.16, 0.16, 0.06), Color(0.98, 0.45, 0.12, 0.0))
+			base._log_pile(b, Vector3(1.0, 0.0, -0.1), 2)
+		"imkerei":
+			base._house(b, small, 0.65, GRAIN, false)
+			for i: int in 3:
+				var hive: Vector3 = Vector3(-1.05, 0.0, -0.35 + 0.45 * i)
+				b.box(hive + Vector3(0.0, 0.14, 0.0), Vector3(0.34, 0.06, 0.34), AssetLibrary.WOOD)
+				b.cone(hive + Vector3(0.0, 0.17, 0.0), 0.20, 0.16, 0.15, 9, GRAIN, AssetLibrary.THATCH)
+				b.cone(hive + Vector3(0.0, 0.37, 0.0), 0.16, 0.15, 0.03, 9, AssetLibrary.THATCH, GRAIN)
+				b.box(hive + Vector3(0.0, 0.22, 0.15), Vector3(0.06, 0.05, 0.03), DARK)
+		"ziegelei":
+			base._house(b, medium, 0.85, BRICK, false)
+			b.cone(Vector3(-1.4, 0.0, -0.1), 0.9, 0.46, 0.30, 8, BRICK, AssetLibrary.CLAY)
+			b.box(Vector3(-1.4, 0.18, 0.32), Vector3(0.24, 0.30, 0.10), Color(0.98, 0.45, 0.12, 0.0))
+			for i: int in 6:
+				b.box(Vector3(1.25 + 0.18 * (i % 2), 0.06 + 0.11 * (i / 2), 0.35), Vector3(0.16, 0.10, 0.34), BRICK * Color(1.0 - 0.05 * (i % 3), 1.0, 1.0, 0.0))
+		"dattelhain":
+			base._house(b, Vector3(1.3, 0.8, 1.0), 0.6, Color(0.42, 0.52, 0.22, 0.0), false)
+			for place: Vector3 in [Vector3(-1.25, 0.0, 0.45), Vector3(-1.05, 0.0, -0.55), Vector3(1.15, 0.0, -0.45)] as Array[Vector3]:
+				b.transform = Transform3D(Basis(Vector3.UP, place.x).scaled(Vector3.ONE * 0.72), place)
+				palm(b, false)
+			b.transform = Transform3D.IDENTITY
+			_dates(b, Vector3(0.95, 0.0, 0.55), 2.2)
 		"kohlemine", "eisenmine", "goldmine", "granitmine":
 			base._mine(b)
 			var kind: int = ["kohlemine", "eisenmine", "goldmine", "granitmine"].find(id) + 1
@@ -168,6 +195,17 @@ static func _ware(id: String, b: MeshBuilder, base: AssetLibrary) -> bool:
 		"brot":
 			for z: float in [-0.08, 0.08]:
 				b.blob(Vector3(0.0, 0.06, z), Vector3(0.16, 0.075, 0.075), 1, 0.05, 4, BREAD, Color(0.88, 0.64, 0.34, 0.0), false)
+		"honig":
+			b.cone(Vector3.ZERO, 0.16, 0.08, 0.10, 8, Color(0.62, 0.38, 0.20, 0.0), Color(0.72, 0.46, 0.24, 0.0))
+			b.cone(Vector3(0.0, 0.155, 0.0), 0.03, 0.095, 0.07, 8, Color(0.98, 0.72, 0.18, 0.0), Color(1.0, 0.82, 0.30, 0.0))
+		"met":
+			_barrel(b, Vector3.ZERO, 0.72)
+			b.cone(Vector3(0.0, 0.165, 0.0), 0.03, 0.068, 0.068, 8, Color(0.98, 0.76, 0.28, 0.0), Color(1.0, 0.86, 0.45, 0.0))
+		"ziegel":
+			for i: int in 4:
+				b.box(Vector3(-0.09 + 0.18 * (i % 2), 0.045 + 0.085 * (i / 2), 0.0), Vector3(0.165, 0.08, 0.22), BRICK * Color(1.0 - 0.06 * (i % 3), 1.0, 1.0, 0.0))
+		"datteln":
+			_dates(b, Vector3.ZERO, 1.0)
 		"schwein":
 			_pig(b, 0.75)
 		"fleisch":
@@ -233,6 +271,45 @@ static func _ware(id: String, b: MeshBuilder, base: AssetLibrary) -> bool:
 		_:
 			return false
 	return true
+
+
+## Korb voller Datteln.
+static func _dates(b: MeshBuilder, at: Vector3, size: float) -> void:
+	b.cone(at, 0.10 * size, 0.11 * size, 0.15 * size, 8, AssetLibrary.WOOD_LIGHT, AssetLibrary.THATCH)
+	for i: int in 6:
+		var angle: float = 1.05 * i
+		var place: Vector3 = Vector3(cos(angle) * 0.07, 0.11, sin(angle) * 0.07) * size
+		b.blob(at + place, Vector3(0.045, 0.035, 0.035) * size, 0, 0.0, 1, Color(0.36, 0.17, 0.08, 0.0), Color(0.60, 0.31, 0.14, 0.0), false)
+
+
+## Palme mit gebogenem Stamm und hängenden Wedeln.
+static func palm(b: MeshBuilder, far: bool) -> void:
+	var bark: Color = Color(0.52, 0.38, 0.24, 0.0)
+	var pieces: int = 2 if far else 6
+	var top: Vector3 = Vector3.ZERO
+	for i: int in pieces:
+		var low: float = float(i) / pieces
+		var high: float = float(i + 1) / pieces
+		var from: Vector3 = Vector3(low * low * 0.35, low * 2.15, 0.0)
+		top = Vector3(high * high * 0.35, high * 2.15, 0.0)
+		b.cone(from.lerp(top, 0.0) - Vector3(0.0, 0.03, 0.0), (top - from).y + 0.05, 0.12 - 0.04 * low, 0.10 - 0.04 * high, 5 if far else 7, bark * Color(0.85, 0.85, 0.85, 0.0), bark)
+	var fronds: int = 5 if far else 9
+	for i: int in fronds:
+		var angle: float = TAU * i / fronds
+		var out: Vector3 = Vector3(cos(angle), 0.0, sin(angle))
+		var side: Vector3 = Vector3(-sin(angle), 0.0, cos(angle)) * (0.22 if far else 0.15)
+		var lift: float = 0.18 if i % 2 == 0 else 0.38
+		var middle: Vector3 = top + out * 0.55 + Vector3(0.0, lift, 0.0)
+		var tip: Vector3 = top + out * 1.12 + Vector3(0.0, lift - 0.55, 0.0)
+		var dark: Color = Color(0.26, 0.42, 0.16, 0.45)
+		var light: Color = Color(0.55, 0.68, 0.28, 0.9)
+		for flip: float in [-1.0, 1.0]:
+			var edge: Vector3 = side * flip
+			var corners: PackedVector3Array = PackedVector3Array([top, middle + edge, middle, top, middle, middle + edge, middle, middle + edge, tip, middle, tip, middle + edge])
+			for corner: Vector3 in corners:
+				b.vertex(corner, Vector3.UP, dark if corner == top else light)
+	if not far:
+		b.blob(top + Vector3(0.0, -0.06, 0.0), Vector3(0.15, 0.13, 0.15), 1, 0.2, 4, Color(0.55, 0.28, 0.12, 0.3), Color(0.85, 0.52, 0.20, 0.3), false)
 
 
 static func _handle(b: MeshBuilder) -> void:

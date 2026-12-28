@@ -20,14 +20,25 @@ class Level:
 	var patience_ticks: int
 
 
+## Ausbau und Vorgaben eines Volkes.
+class Plan:
+	extends RefCounted
+	## Gebäude in der Reihenfolge, in der eine Siedlung wächst.
+	var steps: Array[StringName] = []
+	## Danach immer wieder von vorn.
+	var repeat: Array[StringName] = []
+	## Die ersten Schritte des Plans dürfen auch die letzten Bretter nehmen.
+	var core_steps: int
+	var limits: Dictionary[StringName, int] = {}
+	## "ware:gebäude" -> Anteil bei knapper Ware.
+	var shares: Dictionary[StringName, int] = {}
+	var tool_targets: Dictionary[StringName, int] = {}
+
+
 var levels: Array[Level] = []
 var default_level: int = 0
-## Gebäude in der Reihenfolge, in der eine Siedlung wächst.
-var plan: Array[StringName] = []
-## Danach immer wieder von vorn.
-var repeat: Array[StringName] = []
-## Die ersten Schritte des Plans dürfen auch die letzten Bretter nehmen.
-var core_steps: int
+## Kennung des Volkes -> sein Plan.
+var plans: Dictionary[StringName, Plan] = {}
 var board_reserve: int
 ## Unter diesem Vorrat geht Steinabbau vor.
 var stone_low: int
@@ -39,10 +50,6 @@ var reserve: int
 var plenty: int
 ## So oft wiederholt sich die Liste repeat höchstens.
 var max_rounds: int
-var limits: Dictionary[StringName, int] = {}
-## "ware:gebäude" -> Anteil bei knapper Ware.
-var shares: Dictionary[StringName, int] = {}
-var tool_targets: Dictionary[StringName, int] = {}
 ## So viele Bauplätze werden je Suche verglichen.
 var samples: int
 ## Für so viele der besten wird eine Straße gesucht.

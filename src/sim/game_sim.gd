@@ -40,7 +40,8 @@ var _commands: Array[SimCommand] = []
 var _events: Array[SimEvent] = []
 
 
-static func new_game(game_data: GameData, seed_value: int, size: int, players: int) -> GameSim:
+## peoples: Volk je Spieler; wer fehlt, bekommt das erste.
+static func new_game(game_data: GameData, seed_value: int, size: int, players: int, peoples: Array[StringName] = []) -> GameSim:
 	var sim: GameSim = GameSim.new()
 	sim.data = game_data
 	sim.map_seed = seed_value
@@ -52,6 +53,7 @@ static func new_game(game_data: GameData, seed_value: int, size: int, players: i
 	sim.rules.update()
 	DepositPlacer.place(sim.rules, seed_value)
 	sim.start_systems(players)
+	sim.choose_peoples(peoples)
 	sim.forest.schedule_all(0)
 	sim.economy.wildlife.populate()
 	for player: int in players:
@@ -78,6 +80,13 @@ func start_systems(players: int) -> void:
 	military = Military.new(territory, map_seed)
 
 
+func choose_peoples(ids: Array[StringName]) -> void:
+	var chosen: Array[StringName] = []
+	for player: int in player_count():
+		chosen.append(data.people(ids[player] if player < ids.size() else &"").id)
+	transport.houses.set_peoples(chosen)
+
+
 func place_headquarters(node: int, player: int) -> void:
 	economy.place_headquarters(node, player)
 	territory.claim(buildings[map.object_ref[node]])
@@ -85,11 +94,13 @@ func place_headquarters(node: int, player: int) -> void:
 
 ## Prüft den Bauplatz samt Abstand zwischen Militärgebäuden.
 func check_placement(node: int, player: int, id: StringName) -> int:
-	var def: GameData.BuildingDef = data.buildings[id]
+	var def: GameData.BuildingDef = transport.houses.people_of(player).buildings.get(id)
+	if def == null:
+		return BuildRules.Reason.FOREIGN_BUILDING
 	var reason: int = rules.check_building(node, player, def.size)
 	if reason == BuildRules.Reason.OK and def.military != null:
 		for building: Building in buildings.values():
-			var other: GameData.BuildingDef = data.buildings[building.type]
+			var other: GameData.BuildingDef = transport.houses.def_of(building)
 			if (other.military != null or other.headquarters) and map.grid.distance(node, building.node) < data.military_spacing:
 				return BuildRules.Reason.MILITARY_TOO_CLOSE
 	return reason
@@ -204,7 +215,7 @@ func _execute(command: SimCommand) -> void:
 			_attack(command)
 		SimCommand.Kind.SET_COINS:
 			var house: Building = buildings.get(_house_at(command.node))
-			if house != null and house.player == command.player and data.buildings[house.type].military != null:
+			if house != null and house.player == command.player and transport.houses.def_of(house).military != null:
 				house.accepts_coins = command.value != 0
 		SimCommand.Kind.SET_MILITARY:
 			var settings: PlayerSettings = transport.houses.settings[command.player]
@@ -251,7 +262,7 @@ func _change_setting(command: SimCommand) -> void:
 			if data.wares[type].is_tool:
 				settings.tool_targets[type] = clampi(command.value, 0, data.max_tool_target)
 		SimCommand.Kind.SET_SHARE:
-			var consumer: GameData.BuildingDef = data.buildings.get(StringName(parts[1])) if parts.size() == 2 else null
+			var consumer: GameData.BuildingDef = transport.houses.people_of(command.player).buildings.get(StringName(parts[1])) if parts.size() == 2 else null
 			if consumer != null and consumer.work != null and consumer.work.input_for(type) != null:
 				settings.set_share(type, consumer.id, command.value)
 
@@ -303,11 +314,11 @@ func _place_building(command: SimCommand) -> void:
 	if not data.buildings.has(command.building):
 		_report(command, "Unbekanntes Gebäude", true)
 		return
-	var def: GameData.BuildingDef = data.buildings[command.building]
-	var reason: int = check_placement(command.node, command.player, def.id)
+	var reason: int = check_placement(command.node, command.player, command.building)
 	if reason != BuildRules.Reason.OK:
 		_report(command, BuildRules.REASON_TEXT[reason], true)
 		return
+	var def: GameData.BuildingDef = transport.houses.people_of(command.player).buildings[command.building]
 	if def.headquarters:
 		_report(command, "Es gibt nur ein Hauptquartier", true)
 		return
@@ -320,7 +331,7 @@ func _demolish(command: SimCommand) -> void:
 		_report(command, BuildRules.REASON_TEXT[BuildRules.Reason.OUTSIDE_TERRITORY], true)
 		return
 	var house: int = _house_at(command.node)
-	if house != 0 and data.buildings[buildings[house].type].headquarters:
+	if house != 0 and transport.houses.def_of(buildings[house]).headquarters:
 		_report(command, "Das Hauptquartier kann nicht abgerissen werden", true)
 		return
 	if house != 0 and buildings[house].besieger != 0:

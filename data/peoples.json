@@ -1,0 +1,75 @@
+{
+  "peoples": [
+    {
+      "id": "eichmark", "name": "Eichmark",
+      "description": "Waldvolk mit Fachwerkhäusern. Vielseitig; Köhler gewinnen Kohle auch aus Holz.",
+      "recruits": ["bier", "schwert", "schild"],
+      "start_wares": {},
+      "changes": {}
+    },
+    {
+      "id": "nebelfjord", "name": "Nebelfjord",
+      "description": "Küstenvolk mit Blockhäusern. Baut fast nur mit Holz, fischt schnell und siedet Met aus Honig. Schweine hält es nicht.",
+      "recruits": ["met", "schwert", "schild"],
+      "start_wares": {"bretter": 34, "steine": 18, "fisch": 12},
+      "changes": {
+        "fischer": {"work": {"work_ticks": 120, "rest_ticks": 100}, "description": "Die besten Fischer weit und breit: Sie fangen fast doppelt so schnell."},
+        "saegewerk": {"cost": {"bretter": 3, "steine": 1}, "work": {"work_ticks": 160}},
+        "muehle": {"cost": {"bretter": 3, "steine": 1}},
+        "baeckerei": {"cost": {"bretter": 3, "steine": 1}},
+        "brauerei": {"name": "Metsiederei", "cost": {"bretter": 3, "steine": 1}, "description": "Siedet Met aus Honig und Wasser.",
+          "work": {"worker": "Metsieder", "inputs": [{"wares": ["honig"], "stock": 6}, {"wares": ["wasser"], "stock": 6}], "outputs": ["met"]}},
+        "eisenschmelze": {"cost": {"bretter": 3, "steine": 1}},
+        "schlosserei": {"cost": {"bretter": 3, "steine": 1}},
+        "waffenschmiede": {"cost": {"bretter": 3, "steine": 1}},
+        "muenzpraegerei": {"cost": {"bretter": 3, "steine": 1}},
+        "bauernhof": {"cost": {"bretter": 5, "steine": 1}},
+        "lasttierzucht": {"cost": {"bretter": 5, "steine": 1}},
+        "lagerhaus": {"cost": {"bretter": 6, "steine": 1}},
+        "werft": {"cost": {"bretter": 3, "steine": 1}},
+        "hafen": {"cost": {"bretter": 7, "steine": 2}},
+        "militaer_1": {"name": "Ausguck", "cost": {"bretter": 3}},
+        "militaer_2": {"name": "Blockhaus", "cost": {"bretter": 4, "steine": 1}},
+        "militaer_3": {"name": "Klippenturm", "cost": {"bretter": 5, "steine": 3}},
+        "militaer_4": {"name": "Fjordburg", "cost": {"bretter": 7, "steine": 4}}
+      }
+    },
+    {
+      "id": "sonnenau", "name": "Sonnenau",
+      "description": "Wüstenvolk am Fluss mit Lehmhäusern. Braucht wenig Holz, brennt Ziegel aus Lehm und Wasser und erntet Datteln.",
+      "recruits": ["bier", "schwert", "schild"],
+      "start_wares": {"bretter": 20, "steine": 14, "ziegel": 26, "datteln": 6, "schaufel": 3},
+      "changes": {
+        "holzfaeller": {"cost": {"bretter": 1, "ziegel": 1}},
+        "foerster": {"cost": {"bretter": 1, "ziegel": 1}},
+        "steinmetz": {"cost": {"bretter": 1, "ziegel": 1}},
+        "brunnen": {"cost": {"bretter": 1, "ziegel": 1}},
+        "fischer": {"cost": {"bretter": 1, "ziegel": 1}},
+        "jaeger": {"cost": {"bretter": 1, "ziegel": 1}},
+        "saegewerk": {"cost": {"bretter": 1, "ziegel": 3}},
+        "muehle": {"cost": {"bretter": 1, "ziegel": 3}},
+        "baeckerei": {"cost": {"bretter": 1, "ziegel": 3}},
+        "metzgerei": {"cost": {"bretter": 1, "ziegel": 3}},
+        "brauerei": {"cost": {"bretter": 1, "ziegel": 3}},
+        "eisenschmelze": {"cost": {"bretter": 1, "ziegel": 3}},
+        "schlosserei": {"cost": {"bretter": 1, "ziegel": 3}},
+        "waffenschmiede": {"cost": {"bretter": 1, "ziegel": 3}},
+        "muenzpraegerei": {"cost": {"bretter": 1, "ziegel": 3}},
+        "bauernhof": {"cost": {"bretter": 1, "ziegel": 5}},
+        "schweinezucht": {"cost": {"bretter": 1, "ziegel": 5}},
+        "lasttierzucht": {"cost": {"bretter": 1, "ziegel": 5}},
+        "kohlemine": {"cost": {"bretter": 3, "ziegel": 1}, "work": {"inputs": [{"wares": ["fisch", "brot", "fleisch", "datteln"], "stock": 4}]}},
+        "eisenmine": {"cost": {"bretter": 3, "ziegel": 1}, "work": {"inputs": [{"wares": ["fisch", "brot", "fleisch", "datteln"], "stock": 4}]}},
+        "goldmine": {"cost": {"bretter": 3, "ziegel": 1}, "work": {"inputs": [{"wares": ["fisch", "brot", "fleisch", "datteln"], "stock": 4}]}},
+        "granitmine": {"cost": {"bretter": 3, "ziegel": 1}, "work": {"inputs": [{"wares": ["fisch", "brot", "fleisch", "datteln"], "stock": 4}]}},
+        "lagerhaus": {"cost": {"bretter": 2, "ziegel": 5}},
+        "werft": {"cost": {"bretter": 2, "ziegel": 3}},
+        "hafen": {"cost": {"bretter": 3, "ziegel": 5, "steine": 2}},
+        "militaer_1": {"name": "Lehmturm", "cost": {"bretter": 1, "ziegel": 2}},
+        "militaer_2": {"name": "Karawanenposten", "cost": {"bretter": 1, "ziegel": 3, "steine": 1}},
+        "militaer_3": {"name": "Sonnenturm", "cost": {"bretter": 2, "ziegel": 3, "steine": 3}},
+        "militaer_4": {"name": "Wüstenfeste", "cost": {"bretter": 2, "ziegel": 5, "steine": 4}}
+      }
+    }
+  ]
+}

@@ -127,7 +127,7 @@ func place_headquarters(node: int, player: int) -> void:
 	building.soldiers[0] = data.start_soldiers
 	houses.realms[player] = Houses.Realm.ALIVE
 	building.animals = data.start_pack_animals
-	building.stock = data.start_wares.duplicate()
+	building.stock = houses.people_of(player).start_wares.duplicate()
 	for type: int in data.wares.size():
 		transport.created[player][type] += building.stock[type]
 	# Der Lagerarbeiter wohnt schon dort.
@@ -164,7 +164,7 @@ func remove(id: int) -> void:
 		soldier.task = Settler.Task.HOME
 		register(soldier)
 	map.clear_object(building.node)
-	for part: int in rules.rules.footprint(building.node, data.buildings[building.type].size):
+	for part: int in rules.rules.footprint(building.node, houses.def_of(building).size):
 		map.clear_object(part)
 	transport.sites_changed()
 

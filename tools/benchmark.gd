@@ -105,7 +105,8 @@ func _opponents(data: GameData) -> void:
 ## Vier Siedlungen mit vielen Betrieben, die bauen und arbeiten.
 func _settlements(data: GameData) -> void:
 	var sim: GameSim = GameSim.new_game(data, 1, 128, 4)
-	var types: Array[StringName] = data.building_order.filter(func(id: StringName) -> bool: return data.buildings[id].work != null)
+	var types: Array[StringName] = data.building_order.filter(func(id: StringName) -> bool:
+		return data.peoples[0].buildings.has(id) and data.buildings[id].work != null)
 	for player: int in 4:
 		sim.buildings.values()[player].stock.fill(300)
 		for type: int in data.wares.size():

@@ -37,6 +37,8 @@ var _sim: GameSim
 var _map: WorldMap
 var _grid: HexGrid
 var _data: GameData
+var _houses: Houses
+var _people: GameData.PeopleDef
 ## Untergrund rings um jeden Knoten, wenn er einheitlich ist, sonst MIXED.
 ## Das Gelände ändert sich im Spiel nicht.
 var _ground: PackedByteArray = PackedByteArray()
@@ -50,6 +52,8 @@ func _init(sim: GameSim, for_player: int) -> void:
 	_map = sim.map
 	_grid = sim.map.grid
 	_data = sim.data
+	_houses = sim.transport.houses
+	_people = _houses.people_of(player)
 	_ground.resize(_grid.count)
 	for node: int in _grid.count:
 		var kind: int = _map.terrain[node * 2]
@@ -68,8 +72,8 @@ func land() -> PackedInt32Array:
 
 
 func hub() -> int:
-	var store: Building = _sim.transport.houses.main_storage(player)
-	return HexGrid.NONE if store == null else _sim.transport.houses.flag_of(store)
+	var store: Building = _houses.main_storage(player)
+	return HexGrid.NONE if store == null else _houses.flag_of(store)
 
 
 func own_houses() -> Array[Building]:
@@ -98,7 +102,7 @@ func known_enemies() -> Array[Building]:
 
 ## Bester Platz für einen Betrieb oder ein Lager, samt Straße; null, wenn keiner taugt.
 func find(id: StringName, rng: SimRng) -> Plan:
-	var def: GameData.BuildingDef = _data.buildings[id]
+	var def: GameData.BuildingDef = _people.buildings[id]
 	var houses: Array[Building] = own_houses()
 	var ranked: Array[Vector2i] = []
 	for node: int in _sample(_open_sites(def), rng):
@@ -158,9 +162,9 @@ func _value(node: int, def: GameData.BuildingDef, houses: Array[Building]) -> in
 	var rivals: int = 0
 	var partners: int = 0
 	for building: Building in houses:
-		if _grid.distance(building.node, node) > CROWD_RADIUS or _data.buildings[building.type].work == null:
+		if _grid.distance(building.node, node) > CROWD_RADIUS or _houses.def_of(building).work == null:
 			continue
-		var action: String = _data.buildings[building.type].work.action
+		var action: String = _houses.def_of(building).work.action
 		if action == work.action:
 			rivals += 1
 		elif (action == "plant" and work.action == "fell") or (action == "fell" and work.action == "plant"):
@@ -219,7 +223,7 @@ func _fields(center: int, radius: int) -> int:
 func _storage_distance(node: int, houses: Array[Building]) -> int:
 	var least: int = 1000
 	for building: Building in houses:
-		if _data.buildings[building.type].storage:
+		if _houses.def_of(building).storage:
 			least = mini(least, _grid.distance(building.node, node))
 	return least
 
@@ -229,8 +233,8 @@ func _storage_distance(node: int, houses: Array[Building]) -> int:
 
 
 ## Platz für das nächste Militärgebäude: viel neues Land, gern Berge, zum Gegner hin.
-## Liefert auch den Typ, passend zum Vorrat an Steinen. null = kein Zugewinn möglich.
-func find_post(rng: SimRng, stones: int) -> Plan:
+## Liefert auch den Typ, passend zum Vorrat. null = kein Zugewinn möglich.
+func find_post(rng: SimRng, stock: Dictionary[StringName, int]) -> Plan:
 	var enemies: Array[Building] = known_enemies()
 	var sites: PackedInt32Array = _outer_sites()
 	var ranked: Array[Vector2i] = []
@@ -249,7 +253,7 @@ func find_post(rng: SimRng, stones: int) -> Plan:
 			ranked.append(Vector2i(-gain, node))
 	var plan: Plan = _first_reachable(&"militaer_1", ranked)
 	if plan != null:
-		plan.id = _post_type(plan.node, near_front.has(plan.node), stones)
+		plan.id = _post_type(plan.node, near_front.has(plan.node), stock)
 	return plan
 
 
@@ -257,7 +261,7 @@ func find_post(rng: SimRng, stones: int) -> Plan:
 func _outer_sites() -> PackedInt32Array:
 	var holders: PackedInt32Array = PackedInt32Array()
 	for building: Building in own_houses():
-		if building.holds_land or _data.buildings[building.type].military != null:
+		if building.holds_land or _houses.def_of(building).military != null:
 			holders.append(building.node)
 	var ranked: Array[Vector2i] = []
 	for node: int in land():
@@ -288,15 +292,23 @@ func _new_land(node: int) -> int:
 	return gain
 
 
+## stock: was nach Abzug aller Baustellen je Baustoff übrig ist.
+static func affords(def: GameData.BuildingDef, stock: Dictionary[StringName, int]) -> bool:
+	for id: StringName in def.cost:
+		if stock.get(id, 0) < def.cost[id]:
+			return false
+	return true
+
+
 ## An der Front das größte Haus, das passt und bezahlbar ist, sonst ein kleines.
-func _post_type(node: int, at_front: bool, stones: int) -> StringName:
+func _post_type(node: int, at_front: bool, stock: Dictionary[StringName, int]) -> StringName:
 	var best: StringName = &"militaer_1"
-	for def: GameData.BuildingDef in _data.buildings.values():
-		if def.military == null or def.cost.get(&"steine", 0) > stones or _sim.check_placement(node, player, def.id) != BuildRules.Reason.OK:
+	for def: GameData.BuildingDef in _people.buildings.values():
+		if def.military == null or not affords(def, stock) or _sim.check_placement(node, player, def.id) != BuildRules.Reason.OK:
 			continue
 		if not at_front and def.size > BuildRules.BuildClass.SMALL:
 			continue
-		if def.military.radius > _data.buildings[best].military.radius:
+		if def.military.radius > _people.buildings[best].military.radius:
 			best = def.id
 	return best
 
@@ -308,7 +320,7 @@ func _post_type(node: int, at_front: bool, stones: int) -> StringName:
 func _first_reachable(id: StringName, ranked: Array[Vector2i]) -> Plan:
 	ranked.sort()
 	var flags: Dictionary[int, int] = network_flags()
-	var size: int = _data.buildings[id].size
+	var size: int = _people.buildings[id].size
 	for entry: Vector2i in ranked.slice(0, _data.ai.finalists):
 		var plan: Plan = Plan.new()
 		plan.id = id

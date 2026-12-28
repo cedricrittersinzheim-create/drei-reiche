@@ -12,6 +12,10 @@ var grid: HexGrid
 var all: Dictionary[int, Building] = {}
 var settings: Array[PlayerSettings] = []
 var realms: PackedByteArray = PackedByteArray()
+## Kennung des Volkes je Spieler.
+var peoples: Array[StringName] = []
+
+var _defs: Array[GameData.PeopleDef] = []
 
 
 func _init(game_data: GameData, hex_grid: HexGrid) -> void:
@@ -19,8 +23,19 @@ func _init(game_data: GameData, hex_grid: HexGrid) -> void:
 	grid = hex_grid
 
 
+func set_peoples(ids: Array[StringName]) -> void:
+	peoples = ids
+	_defs.clear()
+	for id: StringName in ids:
+		_defs.append(data.people(id))
+
+
+func people_of(player: int) -> GameData.PeopleDef:
+	return _defs[player]
+
+
 func def_of(building: Building) -> GameData.BuildingDef:
-	return data.buildings[building.type]
+	return _defs[building.player].buildings[building.type]
 
 
 func flag_of(building: Building) -> int:

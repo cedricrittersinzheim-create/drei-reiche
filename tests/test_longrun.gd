@@ -22,7 +22,7 @@ func _check_consistency(sim: GameSim) -> void:
 	check_eq(houses, sim.buildings.size(), "Gebäudezahl")
 	var expected_parts: int = 0
 	for building: Building in sim.buildings.values():
-		expected_parts += sim.rules.footprint(building.node, sim.data.buildings[building.type].size).size()
+		expected_parts += sim.rules.footprint(building.node, sim.transport.houses.def_of(building).size).size()
 	check_eq(parts, expected_parts, "Nebenflächen")
 	var live: PackedByteArray = sim.rules.classes.duplicate()
 	sim.rules.recompute_all()

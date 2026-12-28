@@ -31,6 +31,8 @@ var _sim: GameSim
 var _houses: Houses
 var _data: GameData
 var _rules: AiRules
+var _people: GameData.PeopleDef
+var _plan: AiRules.Plan
 var _sites: AiSites
 var _rng: SimRng
 var _born: int = 0
@@ -56,6 +58,8 @@ func _init(sim: GameSim, for_player: int, at_level: int) -> void:
 	_houses = sim.transport.houses
 	_data = sim.data
 	_rules = sim.data.ai
+	_people = _houses.people_of(player)
+	_plan = _rules.plans[_people.id]
 	_sites = AiSites.new(sim, player)
 	_rng = SimRng.new(SimRng.hash3(sim.map_seed, 211, player))
 	_born = sim.tick
@@ -86,12 +90,12 @@ func step() -> void:
 
 
 func _set_up() -> void:
-	for id: StringName in _rules.limits:
-		_sim.queue(SimCommand.setting(K.SET_STOCK_LIMIT, player, id, _rules.limits[id]))
-	for id: StringName in _rules.tool_targets:
-		_sim.queue(SimCommand.setting(K.SET_TOOL_TARGET, player, id, _rules.tool_targets[id]))
-	for id: StringName in _rules.shares:
-		_sim.queue(SimCommand.setting(K.SET_SHARE, player, id, _rules.shares[id]))
+	for id: StringName in _plan.limits:
+		_sim.queue(SimCommand.setting(K.SET_STOCK_LIMIT, player, id, _plan.limits[id]))
+	for id: StringName in _plan.tool_targets:
+		_sim.queue(SimCommand.setting(K.SET_TOOL_TARGET, player, id, _plan.tool_targets[id]))
+	for id: StringName in _plan.shares:
+		_sim.queue(SimCommand.setting(K.SET_SHARE, player, id, _plan.shares[id]))
 	_sim.queue(SimCommand.setting(K.SET_MILITARY, player, &"border", CAUTIOUS_LEVEL))
 	_sim.queue(SimCommand.setting(K.SET_MILITARY, player, &"reserve", _rules.reserve))
 
@@ -105,25 +109,28 @@ func _build() -> void:
 	var sites: int = 0
 	var unmanned: int = 0
 	var posts: int = 0
-	var boards: int = _houses.stored(player, _data.ware_index(&"bretter"))
-	var stones: int = _houses.stored(player, _data.ware_index(&"steine"))
+	var stock: Dictionary[StringName, int] = {}
+	for def: GameData.BuildingDef in _people.buildings.values():
+		for id: StringName in def.cost:
+			if not stock.has(id):
+				stock[id] = _houses.stored(player, _data.ware_index(id))
 	for building: Building in _sites.own_houses():
 		counts[building.type] = counts.get(building.type, 0) + 1
 		if building.phase != Building.Phase.DONE:
 			sites += 1
 			var cost: Dictionary[StringName, int] = _houses.def_of(building).cost
-			boards -= _open_cost(building, cost, &"bretter")
-			stones -= _open_cost(building, cost, &"steine")
+			for id: StringName in cost:
+				stock[id] -= _open_cost(building, cost, id)
 		if _houses.def_of(building).military != null:
 			posts += 1
 			unmanned += 0 if building.holds_land else 1
 	# Ohne freie Siedler bleibt eine Baustelle nur liegen.
 	if sites >= _rules.levels[level].max_sites or _houses.free_settlers(player) < _rules.min_settlers:
 		return
-	var wishes: Array[StringName] = _wishes(counts, stones)
+	var wishes: Array[StringName] = _wishes(counts, stock.get(&"steine", 0))
 	# Ohne Holz und Bretter kommt nichts anderes voran, auch kein Militärposten.
 	var core: Array[StringName] = []
-	_collect(_rules.plan.slice(0, _rules.core_steps), counts, {}, core)
+	_collect(_plan.steps.slice(0, _plan.core_steps), counts, {}, core)
 	var idle: int = _spare_soldiers() - unmanned
 	if not core.is_empty():
 		wishes = core
@@ -131,13 +138,13 @@ func _build() -> void:
 		if _is_possible(&"militaer_1"):
 			wishes.push_front(&"militaer_1")
 	for id: StringName in wishes:
-		var def: GameData.BuildingDef = _data.buildings[id]
+		var def: GameData.BuildingDef = _people.buildings[id]
 		var reserve: int = 0 if core.has(id) else _rules.board_reserve
-		if boards < def.cost.get(&"bretter", 0) + reserve:
+		if stock[&"bretter"] < def.cost.get(&"bretter", 0) + reserve:
 			return
-		if stones < def.cost.get(&"steine", 0):
+		if not AiSites.affords(def, stock):
 			continue
-		var plan: AiSites.Plan = _sites.find(id, _rng) if def.military == null else _sites.find_post(_rng, stones)
+		var plan: AiSites.Plan = _sites.find(id, _rng) if def.military == null else _sites.find_post(_rng, stock)
 		if plan != null:
 			_place(plan)
 			return
@@ -167,11 +174,11 @@ func _wishes(counts: Dictionary[StringName, int], stones: int) -> Array[StringNa
 			if _is_possible(id):
 				result.append(id)
 	var needed: Dictionary[StringName, int] = {}
-	_collect(_rules.plan, counts, needed, result)
+	_collect(_plan.steps, counts, needed, result)
 	for round_number: int in _rules.max_rounds:
 		if not result.is_empty():
 			break
-		_collect(_rules.repeat, counts, needed, result)
+		_collect(_plan.repeat, counts, needed, result)
 	return result
 
 
@@ -190,7 +197,7 @@ func _is_possible(id: StringName) -> bool:
 ## Ein weiterer Betrieb hilft nur, wenn sein Erzeugnis knapp ist und seine
 ## Zutaten nicht schon den vorhandenen fehlen.
 func _is_useful(id: StringName) -> bool:
-	var work: GameData.WorkDef = _data.buildings[id].work
+	var work: GameData.WorkDef = _people.buildings[id].work
 	if work == null:
 		return true
 	for type: int in work.outputs:
@@ -204,7 +211,7 @@ func _is_useful(id: StringName) -> bool:
 
 ## Liegt das Werkzeug bereit, oder kann die Schlosserei es liefern?
 func _has_tool_for(id: StringName) -> bool:
-	var work: GameData.WorkDef = _data.buildings[id].work
+	var work: GameData.WorkDef = _people.buildings[id].work
 	if work == null or work.tool < 0:
 		return true
 	var free: int = _houses.stored(player, work.tool)
@@ -229,9 +236,9 @@ func _place(plan: AiSites.Plan) -> void:
 
 
 func _lacks_vein() -> bool:
-	for id: StringName in _data.building_order:
-		var work: GameData.WorkDef = _data.buildings[id].work
-		if work != null and work.deposit != 0 and _rules.plan.has(id) and _houses.stored(player, work.outputs[0]) < _rules.plenty and not _sites.has_vein(work.deposit):
+	for id: StringName in _people.buildings:
+		var work: GameData.WorkDef = _people.buildings[id].work
+		if work != null and work.deposit != 0 and _plan.steps.has(id) and _houses.stored(player, work.outputs[0]) < _rules.plenty and not _sites.has_vein(work.deposit):
 			return true
 	return false
 

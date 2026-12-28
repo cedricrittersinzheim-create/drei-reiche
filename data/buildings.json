@@ -33,7 +33,7 @@
     {"id": "baeckerei", "name": "Bäckerei", "size": "medium", "cost": {"bretter": 2, "steine": 2},
       "work": {"action": "craft", "worker": "Bäcker", "tool": "nudelholz", "inputs": [{"wares": ["mehl"], "stock": 6}, {"wares": ["wasser"], "stock": 6}], "outputs": ["brot"], "work_ticks": 240},
       "description": "Backt Brot aus Mehl und Wasser."},
-    {"id": "metzgerei", "name": "Metzgerei", "size": "medium", "cost": {"bretter": 2, "steine": 2},
+    {"id": "metzgerei", "peoples": ["eichmark", "sonnenau"], "name": "Metzgerei", "size": "medium", "cost": {"bretter": 2, "steine": 2},
       "work": {"action": "craft", "worker": "Metzger", "tool": "beil", "inputs": [{"wares": ["schwein"], "stock": 6}], "outputs": ["fleisch"], "work_ticks": 240},
       "description": "Verarbeitet Schweine zu Fleisch."},
     {"id": "brauerei", "name": "Brauerei", "size": "medium", "cost": {"bretter": 2, "steine": 2},
@@ -61,7 +61,7 @@
     {"id": "bauernhof", "name": "Bauernhof", "size": "large", "cost": {"bretter": 3, "steine": 3},
       "work": {"action": "farm", "worker": "Bauer", "tool": "sense", "outputs": ["getreide"], "radius": 3, "fields": 8, "work_ticks": 60, "rest_ticks": 60},
       "description": "Sät und erntet Getreidefelder in der Umgebung."},
-    {"id": "schweinezucht", "name": "Schweinezucht", "size": "large", "cost": {"bretter": 3, "steine": 3},
+    {"id": "schweinezucht", "peoples": ["eichmark", "sonnenau"], "name": "Schweinezucht", "size": "large", "cost": {"bretter": 3, "steine": 3},
       "work": {"action": "craft", "worker": "Schweinehirt", "inputs": [{"wares": ["getreide"], "stock": 6}, {"wares": ["wasser"], "stock": 6}], "outputs": ["schwein"], "work_ticks": 300},
       "description": "Mästet Schweine mit Getreide und Wasser."},
     {"id": "lasttierzucht", "name": "Lasttierzucht", "size": "large", "cost": {"bretter": 3, "steine": 3},
@@ -85,6 +85,18 @@
     {"id": "hafen", "name": "Hafen", "size": "harbor", "cost": {"bretter": 4, "steine": 6},
       "description": "Lager am Wasser für den Schiffsverkehr."},
     {"id": "hauptquartier", "name": "Hauptquartier", "size": "large", "cost": {"bretter": 0, "steine": 0}, "storage": true, "headquarters": true,
-      "description": "Lager, Heim der Siedler und Mittelpunkt deines Reichs."}
+      "description": "Lager, Heim der Siedler und Mittelpunkt deines Reichs."},
+    {"id": "koehlerei", "peoples": ["eichmark"], "name": "Köhlerei", "size": "small", "cost": {"bretter": 2, "steine": 1},
+      "work": {"action": "craft", "worker": "Köhler", "tool": "schaufel", "inputs": [{"wares": ["staemme"], "stock": 6}], "outputs": ["kohle"], "work_ticks": 400},
+      "description": "Verkohlt Stämme im Meiler zu Holzkohle. So gibt es Kohle auch ohne Bergwerk."},
+    {"id": "imkerei", "peoples": ["nebelfjord"], "name": "Imkerei", "size": "small", "cost": {"bretter": 2, "steine": 0},
+      "work": {"action": "craft", "worker": "Imker", "inputs": [], "outputs": ["honig"], "work_ticks": 400},
+      "description": "Hält Bienen und erntet Honig für den Met."},
+    {"id": "ziegelei", "peoples": ["sonnenau"], "name": "Ziegelei", "size": "medium", "cost": {"bretter": 2, "ziegel": 2},
+      "work": {"action": "craft", "worker": "Ziegler", "tool": "schaufel", "inputs": [{"wares": ["wasser"], "stock": 6}], "outputs": ["ziegel"], "work_ticks": 200},
+      "description": "Formt Ziegel aus Lehm und Wasser und trocknet sie in der Sonne."},
+    {"id": "dattelhain", "peoples": ["sonnenau"], "name": "Dattelhain", "size": "medium", "cost": {"bretter": 1, "ziegel": 1},
+      "work": {"action": "craft", "worker": "Dattelbauer", "inputs": [{"wares": ["wasser"], "stock": 6}], "outputs": ["datteln"], "work_ticks": 260},
+      "description": "Bewässerte Palmen liefern Datteln, Nahrung für die Bergwerke."}
   ]
 }

@@ -3,6 +3,7 @@ extends RefCounted
 ## Liefert Meshes zu logischen Kennungen. Liegt unter assets/models eine Datei
 ## gleichen Namens (.res, .tres, .glb oder .tscn), ersetzt sie den
 ## prozeduralen Platzhalter, ohne dass Simulation oder Ansicht sich ändern.
+## Hinter einem @ steht das Volk, in dessen Stil gebaut wird.
 
 const FOLDER: String = "res://assets/models/"
 const WOOD: Color = Color(0.36, 0.23, 0.13, 0.0)
@@ -11,6 +12,12 @@ const STONE: Color = Color(0.56, 0.53, 0.48, 0.0)
 const PLASTER: Color = Color(0.86, 0.78, 0.62, 0.0)
 const ROOF: Color = Color(0.63, 0.27, 0.16, 0.0)
 const THATCH: Color = Color(0.70, 0.55, 0.28, 0.0)
+
+const CLAY: Color = Color(0.84, 0.66, 0.44, 0.0)
+const CLAY_LIGHT: Color = Color(0.93, 0.80, 0.60, 0.0)
+const LOG: Color = Color(0.46, 0.31, 0.19, 0.0)
+const LOG_DARK: Color = Color(0.37, 0.25, 0.16, 0.0)
+const TURF: Color = Color(0.36, 0.43, 0.24, 0.0)
 
 ## Grundmaße der Rohbauten je Baugröße, passend zu den fertigen Häusern.
 const FRAME_SIZE: Dictionary[int, Vector3] = {
@@ -23,16 +30,34 @@ var _cache: Dictionary[String, Mesh] = {}
 
 func mesh(key: String) -> Mesh:
 	if not _cache.has(key):
+		var parts: PackedStringArray = key.split("@")
 		var replacement: Mesh = _load_file(key)
-		_cache[key] = replacement if replacement != null else _placeholder(key)
+		if replacement == null and parts.size() > 1:
+			replacement = _load_file(parts[0])
+		_cache[key] = replacement if replacement != null else _placeholder(parts[0], StringName(parts[1]) if parts.size() > 1 else &"")
 	return _cache[key]
 
 
 ## Eigenes Modell des Gebäudes, sonst das allgemeine seiner Baugröße.
-func house_key(def: GameData.BuildingDef) -> String:
+static func house_key(def: GameData.BuildingDef, people: StringName) -> String:
 	if def.work != null or def.storage or def.military != null:
-		return "house_%s" % def.id
-	return "ghost_%d" % def.size
+		return styled("house_%s" % def.id, people)
+	return styled("ghost_%d" % def.size, people)
+
+
+static func styled(key: String, people: StringName) -> String:
+	return "%s@%s" % [key, people]
+
+
+static func _swaps(style: StringName) -> Dictionary[Color, Color]:
+	var dim: Color = Color(0.85, 0.85, 0.85, 0.0)
+	match style:
+		&"nebelfjord":
+			return {PLASTER: LOG, WOOD_LIGHT: Color(0.55, 0.42, 0.29, 0.0), STONE: Color(0.46, 0.46, 0.47, 0.0), STONE * dim: Color(0.38, 0.38, 0.40, 0.0),
+				ROOF: Color(0.38, 0.33, 0.22, 0.0)}
+		&"sonnenau":
+			return {PLASTER: CLAY_LIGHT, STONE: CLAY, STONE * dim: Color(0.72, 0.54, 0.35, 0.0), WOOD: Color(0.48, 0.32, 0.18, 0.0)}
+	return {}
 
 
 func _load_file(key: String) -> Mesh:
@@ -54,8 +79,10 @@ func _load_file(key: String) -> Mesh:
 	return null
 
 
-func _placeholder(key: String) -> Mesh:
+func _placeholder(key: String, style: StringName = &"") -> Mesh:
 	var builder: MeshBuilder = MeshBuilder.new()
+	builder.style = style
+	builder.swap = _swaps(style)
 	var far: bool = key.ends_with("_far")
 	match key.trim_suffix("_far"):
 		"tree_0":
@@ -264,15 +291,41 @@ func _carrier(b: MeshBuilder) -> void:
 		b.box(Vector3(x, 0.45, 0.05), Vector3(0.07, 0.08, 0.22), skin)
 	b.cone(Vector3(0.0, 0.27, 0.0), 0.05, 0.165, 0.16, 8, WOOD, WOOD)
 	b.blob(Vector3(0.0, 0.62, 0.0), Vector3(0.105, 0.115, 0.105), 1, 0.0, 1, skin, skin, false)
-	b.cone(Vector3(0.0, 0.67, 0.0), 0.05, 0.19, 0.17, 8, THATCH, THATCH)
-	b.cone(Vector3(0.0, 0.71, 0.0), 0.10, 0.11, 0.05, 8, THATCH, THATCH)
+	match b.style:
+		&"nebelfjord":
+			_hat(b, Color(0.45, 0.33, 0.24, 0.0))
+			b.box(Vector3(0.0, 0.55, 0.09), Vector3(0.13, 0.10, 0.06), Color(0.72, 0.48, 0.25, 0.0))
+		&"sonnenau":
+			_hat(b, Color(0.95, 0.92, 0.84, 0.0))
+		_:
+			_hat(b, THATCH)
+
+
+## Strohhut, Fellmütze oder gewickeltes Tuch, je nach Volk.
+func _hat(b: MeshBuilder, color: Color) -> void:
+	match b.style:
+		&"nebelfjord":
+			b.cone(Vector3(0.0, 0.655, 0.0), 0.08, 0.135, 0.13, 8, color, color)
+			b.cone(Vector3(0.0, 0.735, 0.0), 0.07, 0.115, 0.06, 8, color, color)
+		&"sonnenau":
+			b.cone(Vector3(0.0, 0.655, 0.0), 0.10, 0.125, 0.145, 8, color, color)
+			b.cone(Vector3(0.0, 0.755, 0.0), 0.05, 0.13, 0.05, 8, color, color)
+			b.box(Vector3(0.0, 0.58, -0.10), Vector3(0.14, 0.20, 0.04), color)
+		_:
+			b.cone(Vector3(0.0, 0.67, 0.0), 0.05, 0.19, 0.17, 8, color, color)
+			b.cone(Vector3(0.0, 0.71, 0.0), 0.10, 0.11, 0.05, 8, color, color)
 
 
 ## Handwerker: Kittel in Spielerfarbe, Hut und Werkzeug je Beruf.
 func _person(b: MeshBuilder, hat: Color, tool: String) -> void:
 	_carrier(b)
-	b.cone(Vector3(0.0, 0.665, 0.0), 0.055, 0.21, 0.18, 8, hat, hat)
-	b.cone(Vector3(0.0, 0.715, 0.0), 0.13, 0.13, 0.06, 8, hat, hat)
+	if b.style == &"nebelfjord" or b.style == &"sonnenau":
+		b.transform = Transform3D(Basis.from_scale(Vector3(1.1, 1.02, 1.1)), Vector3.ZERO)
+		_hat(b, hat)
+		b.transform = Transform3D.IDENTITY
+	else:
+		b.cone(Vector3(0.0, 0.665, 0.0), 0.055, 0.21, 0.18, 8, hat, hat)
+		b.cone(Vector3(0.0, 0.715, 0.0), 0.13, 0.13, 0.06, 8, hat, hat)
 	if tool.is_empty():
 		return
 	var metal: Color = Color(0.62, 0.65, 0.70, 0.0)
@@ -472,6 +525,13 @@ func _site(b: MeshBuilder, half: float) -> void:
 
 
 func _house(b: MeshBuilder, size: Vector3, roof_height: float, roof_color: Color, tower: bool) -> void:
+	match b.style:
+		&"nebelfjord":
+			_log_house(b, size, roof_height * 1.35, roof_color.lerp(TURF, 0.55), tower)
+			return
+		&"sonnenau":
+			_clay_house(b, size, roof_color, tower)
+			return
 	b.box(Vector3(0.0, 0.0, 0.0), Vector3(size.x + 0.14, 0.42, size.z + 0.14), STONE)
 	b.box(Vector3(0.0, size.y * 0.5 + 0.2, 0.0), size, PLASTER)
 	for x: float in [-0.5, 0.0, 0.5]:
@@ -483,6 +543,64 @@ func _house(b: MeshBuilder, size: Vector3, roof_height: float, roof_color: Color
 	if tower:
 		b.box(Vector3(-size.x * 0.5, 1.25, 0.2), Vector3(0.95, 2.5, 0.95), STONE)
 		b.cone(Vector3(-size.x * 0.5, 2.5, 0.2), 0.95, 0.82, 0.0, 8, roof_color, roof_color)
+
+
+## Blockhaus: waagrechte Stämme, steiles Grasdach mit gekreuzten Giebelbrettern.
+func _log_house(b: MeshBuilder, size: Vector3, roof_height: float, roof_color: Color, tower: bool) -> void:
+	b.box(Vector3.ZERO, Vector3(size.x + 0.10, 0.34, size.z + 0.10), STONE)
+	var layers: int = maxi(3, int(size.y / 0.19))
+	var step: float = size.y / layers
+	for i: int in layers:
+		var y: float = 0.2 + (i + 0.5) * step
+		var color: Color = LOG if i % 2 == 0 else LOG_DARK
+		b.box(Vector3(0.0, y, 0.0), Vector3(size.x + 0.20 * (i % 2), step * 0.98, size.z), color)
+		b.box(Vector3(0.0, y, 0.0), Vector3(size.x * 0.99, step * 0.98, size.z + 0.20 * (1 - i % 2)), color)
+	b.roof(Vector3(0.0, size.y + 0.2, 0.0), Vector3(size.x + 0.42, roof_height, size.z + 0.50), roof_color, LOG)
+	var half: float = size.z * 0.5 + 0.25
+	var length: float = Vector2(half, roof_height).length()
+	for x: float in [-size.x * 0.5 - 0.22, size.x * 0.5 + 0.22]:
+		for side: float in [-1.0, 1.0]:
+			var lean: float = side * atan2(half, roof_height)
+			b.transform = Transform3D(Basis(Vector3.RIGHT, -lean), Vector3(x, size.y + 0.2 + roof_height * 0.5, side * half * 0.5))
+			b.box(Vector3(0.0, 0.16, 0.0), Vector3(0.06, length + 0.42, 0.10), WOOD_LIGHT)
+	b.transform = Transform3D.IDENTITY
+	b.box(Vector3(size.x * 0.25, 0.5, size.z * 0.5 + 0.10), Vector3(0.38, 0.66, 0.08), WOOD)
+	b.box(Vector3(-size.x * 0.25, size.y * 0.62 + 0.2, size.z * 0.5 + 0.10), Vector3(0.24, 0.20, 0.06), Color(0.95, 0.75, 0.38, 0.0))
+	b.box(Vector3(-size.x * 0.28, size.y + roof_height * 0.75, -size.z * 0.18), Vector3(0.26, 0.60, 0.26), STONE)
+	if tower:
+		b.box(Vector3(-size.x * 0.5, 1.25, 0.2), Vector3(0.95, 2.5, 0.95), LOG)
+		for y: float in [0.6, 1.3, 2.0]:
+			b.box(Vector3(-size.x * 0.5, y, 0.2), Vector3(1.05, 0.12, 1.05), LOG_DARK)
+		b.cone(Vector3(-size.x * 0.5, 2.5, 0.2), 1.35, 0.80, 0.0, 4, roof_color, roof_color)
+
+
+## Lehmhaus: flaches Dach mit Brüstung, Balkenköpfen und Sonnensegel.
+func _clay_house(b: MeshBuilder, size: Vector3, accent: Color, tower: bool) -> void:
+	var top: float = size.y + 0.22
+	b.box(Vector3(0.0, top * 0.5 - 0.05, 0.0), Vector3(size.x + 0.08, top + 0.1, size.z + 0.08), CLAY_LIGHT)
+	b.box(Vector3(0.0, 0.02, 0.0), Vector3(size.x + 0.16, 0.34, size.z + 0.16), CLAY)
+	for x: float in [-0.5, 0.5]:
+		b.box(Vector3(x * size.x, top + 0.07, 0.0), Vector3(0.14, 0.24, size.z + 0.20), CLAY)
+	for z: float in [-0.5, 0.5]:
+		b.box(Vector3(0.0, top + 0.07, z * size.z), Vector3(size.x + 0.20, 0.24, 0.14), CLAY)
+	for i: int in 4:
+		b.box(Vector3((i / 3.0 - 0.5) * size.x * 0.8, top - 0.16, size.z * 0.5 + 0.12), Vector3(0.07, 0.07, 0.20), WOOD)
+	# Aufbau auf dem Dach
+	b.box(Vector3(-size.x * 0.22, top + 0.22, -size.z * 0.15), Vector3(size.x * 0.40, 0.46, size.z * 0.48), CLAY_LIGHT)
+	b.box(Vector3(-size.x * 0.22, top + 0.46, -size.z * 0.15), Vector3(size.x * 0.46, 0.08, size.z * 0.54), CLAY)
+	b.box(Vector3(size.x * 0.25, 0.48, size.z * 0.5 + 0.03), Vector3(0.34, 0.70, 0.08), Color(0.25, 0.17, 0.11, 0.0))
+	b.box(Vector3(-size.x * 0.25, size.y * 0.62 + 0.2, size.z * 0.5 + 0.03), Vector3(0.16, 0.26, 0.06), Color(0.25, 0.17, 0.11, 0.0))
+	# Sonnensegel in der Farbe des Gewerbes
+	b.transform = Transform3D(Basis(Vector3.RIGHT, 0.30), Vector3(size.x * 0.25, 1.02, size.z * 0.5 + 0.30))
+	b.box(Vector3.ZERO, Vector3(0.72, 0.04, 0.58), accent)
+	b.box(Vector3(0.0, 0.025, 0.0), Vector3(0.24, 0.02, 0.58), CLAY_LIGHT)
+	b.transform = Transform3D.IDENTITY
+	for x: float in [-0.32, 0.32]:
+		b.box(Vector3(size.x * 0.25 + x, 0.46, size.z * 0.5 + 0.55), Vector3(0.04, 0.92, 0.04), WOOD)
+	if tower:
+		b.box(Vector3(-size.x * 0.5, 1.25, 0.2), Vector3(0.95, 2.5, 0.95), CLAY_LIGHT)
+		b.box(Vector3(-size.x * 0.5, 2.5, 0.2), Vector3(1.08, 0.16, 1.08), CLAY)
+		b.blob(Vector3(-size.x * 0.5, 2.55, 0.2), Vector3(0.46, 0.55, 0.46), 2, 0.0, 1, accent, accent, false)
 
 
 func _mine(b: MeshBuilder) -> void:

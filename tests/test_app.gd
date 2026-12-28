@@ -266,14 +266,16 @@ func test_construct_a_woodcutter_and_inspect_it() -> void:
 func test_every_building_has_models() -> void:
 	var library: AssetLibrary = AssetLibrary.new()
 	var data: GameData = GameData.load_default()
-	for def: GameData.BuildingDef in data.buildings.values():
-		check(library.mesh(library.house_key(def)).get_surface_count() > 0, "Modell %s" % def.id)
-		for stage: int in [1, 2, 3]:
-			check(library.mesh("frame_%d_%d" % [def.size, stage]).get_surface_count() > 0, "Rohbau %s" % def.id)
-		if def.military != null:
-			check(library.mesh("banner_%s" % def.id).get_surface_count() > 0, "Banner %s" % def.id)
-		if def.work != null:
-			check(library.mesh("person_%s" % def.work.action).get_surface_count() > 0, "Figur %s" % def.work.worker)
+	for people: GameData.PeopleDef in data.peoples:
+		for def: GameData.BuildingDef in people.buildings.values():
+			var label: String = "%s in %s" % [def.id, people.name]
+			check(library.mesh(AssetLibrary.house_key(def, people.id)).get_surface_count() > 0, "Modell %s" % label)
+			for stage: int in [1, 2, 3]:
+				check(library.mesh(AssetLibrary.styled("frame_%d_%d" % [def.size, stage], people.id)).get_surface_count() > 0, "Rohbau %s" % label)
+			if def.military != null:
+				check(library.mesh("banner_%s" % def.id).get_surface_count() > 0, "Banner %s" % label)
+			if def.work != null:
+				check(library.mesh(AssetLibrary.styled("person_%s" % def.work.action, people.id)).get_surface_count() > 0, "Figur %s" % def.work.worker)
 	for ware: GameData.WareDef in data.wares:
 		check(library.mesh("ware_%s" % ware.id).get_surface_count() > 0, "Ware %s" % ware.name)
 	for rank: int in data.ranks.size():

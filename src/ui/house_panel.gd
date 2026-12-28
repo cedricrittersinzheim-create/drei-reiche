@@ -95,7 +95,7 @@ func refresh() -> void:
 	if not visible:
 		return
 	var building: Building = _view.sim.buildings[_view.selected_house]
-	var def: GameData.BuildingDef = _view.sim.data.buildings[building.type]
+	var def: GameData.BuildingDef = _view.sim.transport.houses.def_of(building)
 	_title.text = def.name
 	if building.player != GameView.PLAYER:
 		_show_enemy(building)
@@ -129,7 +129,7 @@ func _show_enemy(building: Building) -> void:
 
 ## Sagt in einem Satz, was gerade geschieht oder woran es hakt.
 static func status_text(sim: GameSim, building: Building) -> String:
-	var def: GameData.BuildingDef = sim.data.buildings[building.type]
+	var def: GameData.BuildingDef = sim.transport.houses.def_of(building)
 	var crew: Settler = sim.economy.settlers.get(building.crew)
 	if building.phase != Building.Phase.DONE or def.work != null:
 		if crew == null:

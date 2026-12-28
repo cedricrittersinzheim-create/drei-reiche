@@ -50,8 +50,12 @@ func _arrow(text: String, at: int, step: int) -> Button:
 
 
 func _move(at: int, step: int) -> void:
-	var type: int = _view.sim.transport.transport_order(GameView.PLAYER)[at]
-	_view.sim.queue(SimCommand.transport_rank(GameView.PLAYER, _view.sim.data.wares[type].id, at + step))
+	var order: PackedInt32Array = _view.sim.transport.transport_order(GameView.PLAYER)
+	var goal: int = at + step
+	# Waren, die das eigene Volk nicht kennt, stehen nicht in der Liste.
+	while goal > 0 and goal < order.size() - 1 and _view.people().uses[order[goal]] == 0:
+		goal += step
+	_view.sim.queue(SimCommand.transport_rank(GameView.PLAYER, _view.sim.data.wares[order[at]].id, goal))
 	_elapsed = REFRESH_SECONDS
 
 
@@ -72,6 +76,7 @@ func refresh() -> void:
 			moving[ware.type] += 1
 	for i: int in _rows.size():
 		var type: int = order[i]
+		_rows[i].visible = _view.people().uses[type] == 1
 		(_rows[i].get_child(0) as Label).text = _view.sim.data.wares[type].name
 		(_rows[i].get_child(1) as Label).text = str(transport.houses.stored(GameView.PLAYER, type))
 		(_rows[i].get_child(2) as Label).text = str(moving[type])

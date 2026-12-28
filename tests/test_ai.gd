@@ -96,7 +96,8 @@ func test_economy_comes_before_military() -> void:
 	# Auf leichter Stufe fraßen Militärposten sonst die letzten Bretter.
 	var sim: GameSim = _ai_game(7, 64, [-1, 0])
 	_run(sim, 12000)
-	for id: StringName in sim.data.ai.plan.slice(0, sim.data.ai.core_steps):
+	var plan: AiRules.Plan = sim.data.ai.plans[&"eichmark"]
+	for id: StringName in plan.steps.slice(0, plan.core_steps):
 		check(_finished(sim, 1, id) > 0, "%s steht" % id)
 	check(sim.transport.created[1][sim.data.ware_index(&"bretter")] > 10, "Es entstehen Bretter")
 	_check_all(sim, "Nach zehn Minuten")

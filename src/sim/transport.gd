@@ -49,6 +49,7 @@ func _init(road_rules: RoadRules, players: int) -> void:
 	data = rules.data
 	houses = Houses.new(data, map.grid)
 	network = RoadNetwork.new(rules)
+	var peoples: Array[StringName] = []
 	for player: int in players:
 		var order: PackedInt32Array = PackedInt32Array()
 		for type: int in data.wares.size():
@@ -56,10 +57,12 @@ func _init(road_rules: RoadRules, players: int) -> void:
 		ranks.append(order)
 		houses.settings.append(PlayerSettings.new(data))
 		houses.realms.append(Houses.Realm.NONE)
+		peoples.append(data.peoples[0].id)
 		created.append(_zeros())
 		delivered.append(_zeros())
 		used.append(_zeros())
 		lost.append(_zeros())
+	houses.set_peoples(peoples)
 
 
 func _zeros() -> PackedInt32Array:
@@ -325,7 +328,7 @@ func _find_target(from: int, player: int, type: int) -> Vector2i:
 	var stores: Array[Vector2i] = []
 	var main_store: Array[Vector2i] = []
 	# Wer Soldat wird, braucht alles am selben Ort.
-	var to_main: bool = data.wares[type].is_tool or data.wares[type].is_recruiting
+	var to_main: bool = data.wares[type].is_tool or houses.people_of(player).recruits.has(type)
 	var hub: Building = houses.main_storage(player) if to_main else null
 	for building: Building in houses.all.values():
 		if building.player != player:
@@ -762,6 +765,7 @@ func to_dict() -> Dictionary:
 		setting_list.append(setting.to_array())
 	return {
 		"realms": houses.realms,
+		"peoples": houses.peoples.map(func(id: StringName) -> String: return String(id)),
 		"settings": setting_list,
 		"houses": house_list,
 		"routes_changed": _routes_changed,
@@ -790,6 +794,10 @@ static func from_dict(road_rules: RoadRules, source: Dictionary) -> Transport:
 	transport.used.assign(source["used"])
 	transport._routes_changed = source["routes_changed"]
 	transport.houses.realms = source["realms"]
+	var peoples: Array[StringName] = []
+	for id: String in source["peoples"]:
+		peoples.append(StringName(id))
+	transport.houses.set_peoples(peoples)
 	for entry: Array in source["settings"]:
 		transport.houses.settings.append(PlayerSettings.from_array(transport.data, entry))
 	for entry: Array in source["houses"]:

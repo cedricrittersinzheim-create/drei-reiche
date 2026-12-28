@@ -13,7 +13,7 @@ func test_field_to_bread() -> void:
 	_until(sim, 20000, func() -> bool:
 		most[0] = maxi(most[0], sim.map.object_kind.count(WorldMap.Obj.FIELD))
 		return _stock(sim, &"brot") >= bread + 3, "Brot im Lager")
-	check(most[0] >= 3 and most[0] <= sim.data.buildings[farm.type].work.fields, "Höchstens die erlaubten Felder (%d)" % most[0])
+	check(most[0] >= 3 and most[0] <= sim.transport.houses.def_of(farm).work.fields, "Höchstens die erlaubten Felder (%d)" % most[0])
 	check(_made(sim, &"getreide") >= 3 and _made(sim, &"mehl") >= 3, "Jede Stufe durchlaufen")
 
 
@@ -100,7 +100,7 @@ func test_livestock_beer_and_pack_animals() -> void:
 func test_farm_without_room_tells_the_player() -> void:
 	var sim: GameSim = _colony()
 	var farm: Building = _ready_house(sim, &"bauernhof", Vector2i(-8, 0))
-	for node: int in sim.map.grid.nodes_in_radius(farm.node, sim.data.buildings[farm.type].work.radius):
+	for node: int in sim.map.grid.nodes_in_radius(farm.node, sim.transport.houses.def_of(farm).work.radius):
 		if sim.map.object_kind[node] == WorldMap.Obj.NONE:
 			sim.map.set_object(node, WorldMap.Obj.ROCK, 4)
 	_until(sim, 4000, func() -> bool: return farm.exhausted, "Der Bauer meldet sich")

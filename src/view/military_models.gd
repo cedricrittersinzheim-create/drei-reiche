@@ -94,7 +94,7 @@ static func _door(b: MeshBuilder, at: Vector3) -> void:
 
 
 static func _banner(b: MeshBuilder, foot: Vector3) -> void:
-	b.box(foot + Vector3(0.0, 0.55, 0.0), Vector3(0.05, 1.2, 0.05), AssetLibrary.WOOD)
+	b.box(foot + Vector3(0.0, 0.30, 0.0), Vector3(0.05, 1.7, 0.05), AssetLibrary.WOOD)
 	b.team = true
 	b.box(foot + Vector3(0.28, 0.92, 0.0), Vector3(0.52, 0.36, 0.035), TEAM)
 	b.team = false

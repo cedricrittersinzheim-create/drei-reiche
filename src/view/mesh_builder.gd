@@ -5,6 +5,10 @@ extends RefCounted
 
 var transform: Transform3D = Transform3D.IDENTITY
 var team: bool = false
+## Baustil: Kennung eines Volkes oder leer für den gemeinsamen Stil.
+var style: StringName = &""
+## Farben, die dieser Stil durch andere ersetzt.
+var swap: Dictionary[Color, Color] = {}
 
 var _positions: PackedVector3Array = PackedVector3Array()
 var _normals: PackedVector3Array = PackedVector3Array()
@@ -40,7 +44,7 @@ func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color) -> void:
 func vertex(place: Vector3, normal: Vector3, color: Color) -> void:
 	_positions.append(transform * place)
 	_normals.append(normal)
-	_colors.append(color)
+	_colors.append(swap.get(color, color))
 	_uvs.append(Vector2(1.0 if team else 0.0, 0.0))
 
 

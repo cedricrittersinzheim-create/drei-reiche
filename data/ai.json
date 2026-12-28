@@ -35,5 +35,37 @@
   "retry_ticks": 1200,
   "military_base": 2,
   "houses_per_post": 2,
-  "idle_soldiers": 3
+  "idle_soldiers": 3,
+  "peoples": {
+    "nebelfjord": {
+      "plan": [
+        "holzfaeller", "saegewerk", "holzfaeller", "foerster", "steinmetz", "fischer", "foerster", "jaeger", "fischer",
+        "kohlemine", "eisenmine", "brunnen", "eisenschmelze", "schlosserei", "waffenschmiede", "imkerei", "brauerei",
+        "kohlemine", "holzfaeller", "imkerei", "fischer", "foerster", "kohlemine", "fischer", "bauernhof", "muehle", "baeckerei", "jaeger", "lagerhaus",
+        "goldmine", "muenzpraegerei", "eisenmine", "brunnen", "bauernhof", "steinmetz", "saegewerk", "lagerhaus"
+      ],
+      "repeat": [
+        "kohlemine", "fischer", "imkerei", "jaeger", "holzfaeller", "foerster", "eisenmine", "eisenschmelze", "brunnen",
+        "waffenschmiede", "brauerei", "kohlemine", "bauernhof", "baeckerei", "fischer", "goldmine"
+      ],
+      "limits": {"honig": 30}
+    },
+    "sonnenau": {
+      "plan": [
+        "holzfaeller", "saegewerk", "brunnen", "ziegelei", "holzfaeller", "foerster", "steinmetz", "fischer", "foerster", "brunnen", "dattelhain",
+        "kohlemine", "eisenmine", "bauernhof", "eisenschmelze", "schlosserei", "waffenschmiede", "brauerei",
+        "kohlemine", "brunnen", "dattelhain", "bauernhof", "jaeger", "kohlemine", "ziegelei", "fischer", "holzfaeller", "foerster", "lagerhaus",
+        "goldmine", "muenzpraegerei", "eisenmine", "brunnen", "bauernhof", "steinmetz", "saegewerk", "lagerhaus"
+      ],
+      "repeat": [
+        "kohlemine", "brunnen", "dattelhain", "bauernhof", "jaeger", "holzfaeller", "foerster", "eisenmine", "eisenschmelze",
+        "ziegelei", "waffenschmiede", "brauerei", "kohlemine", "bauernhof", "fischer", "goldmine"
+      ],
+      "core_steps": 4,
+      "limits": {"ziegel": 60, "datteln": 60},
+      "shares": {
+        "wasser:ziegelei": 4, "datteln:kohlemine": 5, "datteln:goldmine": 1, "datteln:granitmine": 2
+      }
+    }
+  }
 }
