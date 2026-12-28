@@ -5,6 +5,9 @@ extends RefCounted
 ## Mittlere und große Bauplätze werden zuerst eingeebnet.
 enum Phase { LEVELING, CONSTRUCTION, DONE }
 
+const NOTHING: int = -1
+const ANIMAL: int = -2
+
 var id: int
 var type: StringName
 var node: int
@@ -27,6 +30,10 @@ var outbox: Array[Vector2i] = []
 var exhausted: bool = false
 ## Bis zu diesem Takt wird das nicht erneut gemeldet.
 var quiet_until: int = 0
+## Was gerade entsteht: Warenart, ANIMAL oder NOTHING.
+var product: int = NOTHING
+## Fertige Arbeitsgänge, für abwechselnde Erzeugnisse.
+var cycles: int = 0
 ## Waren je Art, die hierher unterwegs sind. Ergibt sich beim Laden neu.
 var coming: PackedInt32Array = PackedInt32Array()
 
@@ -44,7 +51,7 @@ static func create(new_id: int, new_type: StringName, at_node: int, for_player: 
 
 
 func to_array() -> Array:
-	return [id, String(type), node, player, phase, stock, built_in, steps_done, crew, settlers, animals, outbox, exhausted, quiet_until]
+	return [id, String(type), node, player, phase, stock, built_in, steps_done, crew, settlers, animals, outbox, exhausted, quiet_until, product, cycles]
 
 
 static func from_array(source: Array) -> Building:
@@ -60,4 +67,6 @@ static func from_array(source: Array) -> Building:
 	building.outbox.assign(source[11])
 	building.exhausted = source[12]
 	building.quiet_until = source[13]
+	building.product = source[14]
+	building.cycles = source[15]
 	return building

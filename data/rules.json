@@ -10,14 +10,23 @@
   },
   "harbor": {"coast_radius": 3, "min_water_triangles": 120},
   "start": {
-    "territory_radius": 9, "vision_radius": 14, "settlers": 30, "pack_animals": 6,
-    "wares": {"staemme": 6, "bretter": 24, "steine": 30}
+    "territory_radius": 12, "vision_radius": 16, "settlers": 30, "pack_animals": 6,
+    "wares": {
+      "staemme": 6, "bretter": 24, "steine": 30, "fisch": 6, "brot": 4, "fleisch": 4, "kohle": 6, "eisen": 4,
+      "axt": 3, "saege": 1, "spitzhacke": 5, "schaufel": 2, "hammer": 3, "angel": 2, "sense": 1, "bogen": 1,
+      "zange": 1, "nudelholz": 1, "beil": 1
+    }
   },
   "construction": {"level_ticks": 30, "build_ticks": 100},
   "population": {"min_free": 10, "arrival_ticks": 900},
   "scout_vision_radius": 7,
   "tree": {"stages": 4, "growth_ticks_min": 900, "growth_ticks_max": 1700, "species": 4},
   "rock": {"max_amount": 6},
+  "field": {"growth_ticks_min": 500, "growth_ticks_max": 900, "wither_ticks": 6000},
+  "deposit": {"max_amount": 30, "fish_amount": 8, "fish_growth_ticks": 1800, "low_amount": 10, "high_amount": 20},
+  "wildlife": {"nodes_per_animal": 220, "return_ticks": 1200, "rest_ticks": 160},
+  "geologist": {"radius": 6, "samples": 8, "work_ticks": 100, "sign_ticks": 12000},
+  "economy": {"default_share": 3, "max_share": 5, "max_tool_target": 10},
   "road": {"walk_ticks": 24, "uphill_ticks": 15, "max_step": 4, "max_edges": 40},
   "transport": {
     "flag_capacity": 8, "lost_after_ticks": 2400, "source_interval_ticks": 40, "source_max_waiting": 4,

@@ -91,6 +91,8 @@ static func _present_wares(sim: GameSim) -> Array[PackedInt32Array]:
 	for settler: Settler in sim.economy.settlers.values():
 		if settler.load != Settler.NOTHING:
 			present[settler.player][settler.load] += 1
+		if settler.tool != Settler.NOTHING:
+			present[settler.player][settler.tool] += 1
 	for building: Building in sim.buildings.values():
 		for type: int in sim.data.wares.size():
 			present[building.player][type] += building.stock[type]
@@ -120,11 +122,22 @@ static func _check_houses(sim: GameSim, errors: PackedStringArray) -> void:
 		if building.crew != 0 and (not sim.economy.settlers.has(building.crew) or sim.economy.settlers[building.crew].house != building.id):
 			errors.append("Gebäude %d wartet auf niemanden" % building.id)
 		var def: GameData.BuildingDef = sim.data.buildings[building.type]
+		if def.work != null and building.phase == Building.Phase.DONE:
+			if building.crew != 0 and sim.economy.settlers[building.crew].tool != def.work.tool:
+				errors.append("Gebäude %d: Arbeiter mit falschem Werkzeug" % building.id)
+			if building.product != Building.NOTHING and building.crew == 0:
+				errors.append("Gebäude %d stellt ohne Arbeiter etwas her" % building.id)
+			for input: GameData.InputDef in def.work.inputs:
+				var supply: int = 0
+				for type: int in input.types:
+					supply += building.stock[type] + building.coming[type]
+				if supply > input.stock:
+					errors.append("Gebäude %d bekommt zu viel" % building.id)
 		for type: int in sim.data.wares.size():
 			if building.coming[type] != coming.get(Vector2i(building.id, type), 0):
 				errors.append("Gebäude %d erwartet %d Waren der Art %d, unterwegs sind %d" % [
 					building.id, building.coming[type], type, coming.get(Vector2i(building.id, type), 0)])
-			if building.stock[type] < 0:
+			if building.stock[type] < 0 or sim.transport.lost[building.player][type] < 0:
 				errors.append("Gebäude %d hat negativen Bestand" % building.id)
 			if building.phase == Building.Phase.CONSTRUCTION and building.stock[type] + building.built_in[type] + building.coming[type] > def.cost.get(sim.data.wares[type].id, 0):
 				errors.append("Baustelle %d bekommt zu viel" % building.id)

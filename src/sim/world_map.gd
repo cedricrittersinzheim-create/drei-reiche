@@ -5,10 +5,13 @@ extends RefCounted
 ## damit abhängige Systeme erfahren, welche Knoten betroffen sind.
 
 enum Terrain { MEADOW, FOREST, MOUNTAIN, SAND, SWAMP, WATER, SNOW }
-enum Obj { NONE, TREE, ROCK, FLAG, BUILDING, BUILDING_PART, ROAD }
+enum Obj { NONE, TREE, ROCK, FLAG, BUILDING, BUILDING_PART, ROAD, FIELD }
+enum Deposit { NONE, COAL, IRON, GOLD, GRANITE, FISH }
 
 const TERRAIN_COUNT: int = 7
 const NO_OWNER: int = 255
+const DEPOSIT_BITS: int = 5
+const DEPOSIT_MASK: int = 31
 
 var grid: HexGrid
 var heights: PackedByteArray
@@ -16,10 +19,13 @@ var heights: PackedByteArray
 var terrain: PackedByteArray
 var object_kind: PackedByteArray
 ## Baum: Art | Wuchsstufe << 4.  Fels: Menge | Form << 4.  Flagge: Spieler.
+## Feld: Wuchsstufe.
 var object_data: PackedByteArray
 ## Gebäudekennung für BUILDING und BUILDING_PART, Abschnitt für ROAD, sonst 0.
 var object_ref: PackedInt32Array
-## Takt der nächsten Wuchsstufe, 0 = ausgewachsen oder kein Baum.
+## Vorkommen je Knoten: Menge | Art << 5. Für Spieler unsichtbar.
+var deposit: PackedByteArray
+## Takt der nächsten Wuchsstufe, 0 = ausgewachsen oder ohne Wuchs.
 var growth_tick: PackedInt32Array
 var owner: PackedByteArray
 ## Startplatz je Spieler.
@@ -43,6 +49,7 @@ func _init(map_width: int, map_height: int) -> void:
 	object_kind = _bytes(grid.count, Obj.NONE)
 	object_data = _bytes(grid.count, 0)
 	owner = _bytes(grid.count, NO_OWNER)
+	deposit = _bytes(grid.count, 0)
 	object_ref = PackedInt32Array()
 	object_ref.resize(grid.count)
 	growth_tick = PackedInt32Array()
@@ -98,6 +105,27 @@ func set_owner(node: int, player: int) -> void:
 	owner[node] = player
 	changed_owner[node] = true
 	_mark_classes(node)
+
+
+func set_deposit(node: int, kind: int, amount: int) -> void:
+	deposit[node] = kind << DEPOSIT_BITS | amount
+
+
+## Leere Vorkommen behalten ihre Art, damit Fische nachwachsen können.
+func deposit_kind(node: int) -> int:
+	return deposit[node] >> DEPOSIT_BITS
+
+
+func deposit_amount(node: int) -> int:
+	return deposit[node] & DEPOSIT_MASK
+
+
+## Liegt der Knoten ganz auf Untergrund dieser Art?
+func is_surrounded_by(node: int, kind: int) -> bool:
+	for triangle: int in grid.triangles_around(node):
+		if triangle < 0 or terrain[triangle] != kind:
+			return false
+	return true
 
 
 func tree_species(node: int) -> int:

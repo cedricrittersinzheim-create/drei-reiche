@@ -8,7 +8,7 @@ enum BuildClass { NONE, FLAG, SMALL, MEDIUM, LARGE, MINE, HARBOR }
 enum Reason {
 	OK, OUTSIDE_TERRITORY, BORDER, OCCUPIED, BAD_GROUND, NEEDS_MOUNTAIN,
 	TOO_STEEP, TOO_CRAMPED, FLAG_TOO_CLOSE, NO_FLAG_SPOT, NO_COAST,
-	NO_ROUTE, ROAD_TOO_LONG, ROAD_TOO_SHORT,
+	NO_ROUTE, ROAD_TOO_LONG, ROAD_TOO_SHORT, NEEDS_FLAG,
 }
 
 const REASON_TEXT: Dictionary[int, String] = {
@@ -26,6 +26,7 @@ const REASON_TEXT: Dictionary[int, String] = {
 	Reason.NO_ROUTE: "Kein begehbarer Weg dorthin",
 	Reason.ROAD_TOO_LONG: "Die Straße wäre zu lang",
 	Reason.ROAD_TOO_SHORT: "Die Straße braucht mindestens zwei Kanten",
+	Reason.NEEDS_FLAG: "Wähle eine eigene Flagge am Berg",
 }
 
 ## Diese Nachbarn belegt ein großes Gebäude zusätzlich.

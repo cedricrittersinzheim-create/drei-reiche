@@ -293,3 +293,27 @@ func test_old_save_without_free_site_clears_the_start() -> void:
 	sim.add_missing_headquarters()
 	check_eq(sim.map.object_kind[start], WorldMap.Obj.BUILDING, "Hauptquartier am Startplatz")
 	_check_all(sim, "Geräumt")
+
+
+func test_version_3_save_is_converted() -> void:
+	var data: GameData = GameData.load_default()
+	var result: SaveGame.LoadResult = SaveGame.decode(data, FileAccess.get_file_as_bytes("res://tests/fixtures/stand_v3.sav"))
+	check_eq(result.error, "", "Alter Spielstand lässt sich laden")
+	var sim: GameSim = result.sim
+	check_eq(sim.tick, 4134, "Takt")
+	check_eq(sim.buildings.size(), 7, "Gebäude")
+	var axe: int = data.ware_index(&"axt")
+	for building: Building in sim.buildings.values():
+		if building.type == &"holzfaeller":
+			check_eq(sim.economy.settlers[building.crew].tool, axe, "Der Holzfäller hat seine Axt")
+		if building.type == &"hauptquartier":
+			check_eq(building.stock[axe], data.start_wares[axe], "Neue Anfangswaren")
+	_check_all(sim, "Umgewandelter Stand")
+	check(not sim.economy.wildlife.animals.is_empty(), "Es gibt Wild")
+	var boards: int = sim.transport.created[0][1]
+	for i: int in 20:
+		_run(sim, 200)
+		_check_all(sim, "Takt %d" % sim.tick)
+	check(sim.transport.created[0][1] > boards, "Das Sägewerk arbeitet weiter")
+	var copy: SaveGame.LoadResult = SaveGame.decode(data, SaveGame.encode(sim))
+	check_eq(copy.sim.checksum(), sim.checksum(), "Lässt sich im neuen Format speichern")

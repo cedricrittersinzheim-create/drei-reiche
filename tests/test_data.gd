@@ -53,14 +53,14 @@ func test_broken_data_is_rejected_with_reason() -> void:
 	var homeless: Dictionary = buildings.duplicate(true)
 	homeless["buildings"].pop_back()
 	check(not _parse(terrain, rules, homeless).is_valid(), "Kein Hauptquartier")
-	for change: Array in [["action", "zaubern"], ["output", "gold"], ["work_ticks", 0], ["radius", 99]]:
+	for change: Array in [["action", "zaubern"], ["outputs", ["silber"]], ["outputs", []], ["tool", "bretter"], ["output_tools", true], ["work_ticks", 0], ["radius", 99]]:
 		var idle: Dictionary = buildings.duplicate(true)
 		for entry: Dictionary in idle["buildings"]:
 			if entry["id"] == "holzfaeller":
 				entry["work"][change[0]] = change[1]
 		check(not _parse(terrain, rules, idle).is_valid(), "Holzfäller mit %s = %s" % change)
 	var odd_stock: Dictionary = rules.duplicate(true)
-	odd_stock["start"]["wares"]["gold"] = 3
+	odd_stock["start"]["wares"]["silber"] = 3
 	check(not _parse(terrain, odd_stock, buildings).is_valid(), "Unbekannte Ware im Anfangsbestand")
 
 	var missing: Dictionary = rules.duplicate(true)

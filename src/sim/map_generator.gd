@@ -6,6 +6,10 @@ extends RefCounted
 const ONE: int = 65536
 const COAST: int = 25000
 const MOUNTAIN_LEVEL: int = 41500
+## So weit liegt der garantierte Berg vom Startplatz; sein Fuß reicht ins Startgebiet.
+const RIDGE_DISTANCE: int = 16
+## Bis zu dieser Nähe zum Startplatz darf er sich ausbreiten, siehe _pad.
+const RIDGE_PAD: int = 200
 ## Startplätze in Prozent der Kartengröße: x und y je Spieler.
 const STARTS_1: PackedInt32Array = [32, 34]
 const STARTS_2: PackedInt32Array = [29, 31, 71, 69]
@@ -139,7 +143,7 @@ func _raise_guaranteed_mountains() -> void:
 	_ridge = PackedInt32Array()
 	_ridge.resize(_grid.count)
 	for start: int in _map.starts:
-		var ring: PackedInt32Array = _grid.ring(start, 18)
+		var ring: PackedInt32Array = _grid.ring(start, RIDGE_DISTANCE)
 		var scores: PackedInt32Array = PackedInt32Array()
 		var best: int = 0
 		for node: int in ring:
@@ -202,6 +206,7 @@ func _assign_terrain() -> void:
 		var wood: int = 0
 		var wet: int = 0
 		var pad: int = 0
+		var ridge: int = 256
 		for node: int in corners:
 			lowest = mini(lowest, _map.heights[node])
 			height_sum += _map.heights[node]
@@ -210,12 +215,15 @@ func _assign_terrain() -> void:
 			wood += forest[node]
 			wet += moisture[node]
 			pad = maxi(pad, _pad[node])
+			ridge = mini(ridge, _ridge[node])
 		var kind: int = WorldMap.Terrain.MEADOW
 		if lowest < sea:
 			kind = WorldMap.Terrain.WATER
 		elif height_sum > (sea + 19) * 3:
 			kind = WorldMap.Terrain.SNOW
 		elif rock > MOUNTAIN_LEVEL * 3 and pad < 80 and height_sum >= (sea + 4) * 3:
+			kind = WorldMap.Terrain.MOUNTAIN
+		elif ridge > 0 and pad < RIDGE_PAD and height_sum >= (sea + 2) * 3:
 			kind = WorldMap.Terrain.MOUNTAIN
 		elif beach > 0:
 			kind = WorldMap.Terrain.SAND

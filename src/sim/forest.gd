@@ -1,7 +1,10 @@
 class_name Forest
 extends RefCounted
-## Lässt Bäume wachsen. Die Wartezeit hängt nur von Knoten und Takt ab,
+## Lässt Bäume und Felder wachsen. Die Wartezeit hängt nur von Knoten und Takt ab,
 ## nicht von der Reihenfolge der Bearbeitung.
+
+## Wuchsstufe eines erntereifen Felds.
+const RIPE: int = 3
 
 var _map: WorldMap
 var _data: GameData
@@ -35,10 +38,31 @@ func plant(node: int, tick: int) -> void:
 	_schedule(node, tick)
 
 
+func sow(node: int, tick: int) -> void:
+	_map.set_object(node, WorldMap.Obj.FIELD, 0)
+	_schedule_field(node, tick)
+
+
+## Ein reifes Feld, das niemand erntet, verdorrt.
+func _schedule_field(node: int, tick: int) -> void:
+	var wait: int = _data.field_wither
+	if _map.object_data[node] < RIPE:
+		wait = _data.field_growth_min + SimRng.hash3(_seed, node, tick) % (_data.field_growth_max - _data.field_growth_min + 1)
+	_map.growth_tick[node] = tick + wait
+	_enqueue(node, tick + wait)
+
+
 func step(tick: int) -> void:
 	if not _due.has(tick):
 		return
 	for node: int in _due[tick]:
+		if _map.object_kind[node] == WorldMap.Obj.FIELD and _map.growth_tick[node] == tick:
+			if _map.object_data[node] == RIPE:
+				_map.clear_object(node)
+			else:
+				_map.set_object(node, WorldMap.Obj.FIELD, _map.object_data[node] + 1)
+				_schedule_field(node, tick)
+			continue
 		# Der Baum kann inzwischen gefällt oder ersetzt worden sein.
 		if _map.object_kind[node] != WorldMap.Obj.TREE or _map.growth_tick[node] != tick:
 			continue

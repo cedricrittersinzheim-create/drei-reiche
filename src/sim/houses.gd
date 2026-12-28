@@ -6,6 +6,7 @@ extends RefCounted
 var data: GameData
 var grid: HexGrid
 var all: Dictionary[int, Building] = {}
+var settings: Array[PlayerSettings] = []
 
 
 func _init(game_data: GameData, hex_grid: HexGrid) -> void:
@@ -51,17 +52,51 @@ func free_settlers(player: int) -> int:
 	return total
 
 
+## Warenarten, die das Gebäude in seiner jetzigen Phase brauchen kann.
+func needed_types(building: Building) -> PackedInt32Array:
+	var result: PackedInt32Array = PackedInt32Array()
+	var def: GameData.BuildingDef = def_of(building)
+	if building.phase == Building.Phase.CONSTRUCTION:
+		for id: StringName in def.cost:
+			result.append(data.ware_index(id))
+	elif building.phase == Building.Phase.DONE and def.work != null:
+		for input: GameData.InputDef in def.work.inputs:
+			result.append_array(input.types)
+	return result
+
+
 ## So viele Waren dieser Art fehlen noch, abzüglich der bereits bestellten.
 func missing(building: Building, type: int) -> int:
-	var need: int = 0
 	var def: GameData.BuildingDef = def_of(building)
-	match building.phase:
-		Building.Phase.CONSTRUCTION:
-			need = def.cost.get(data.wares[type].id, 0) - building.built_in[type]
-		Building.Phase.DONE:
-			if def.work != null and def.work.input == type:
-				need = def.work.input_stock
-	return maxi(0, need - building.stock[type] - building.coming[type])
+	if building.phase == Building.Phase.CONSTRUCTION:
+		return maxi(0, def.cost.get(data.wares[type].id, 0) - building.built_in[type] - building.stock[type] - building.coming[type])
+	if building.phase != Building.Phase.DONE or def.work == null:
+		return 0
+	var input: GameData.InputDef = def.work.input_for(type)
+	if input == null or settings[building.player].share(type, def.id) == 0:
+		return 0
+	return maxi(0, input.stock - _supply(building, input))
+
+
+func _supply(building: Building, input: GameData.InputDef) -> int:
+	var total: int = 0
+	for type: int in input.types:
+		total += building.stock[type] + building.coming[type]
+	return total
+
+
+## Wer den kleinsten Wert hat, bekommt die nächste Ware: Baustellen zuerst,
+## dann der im Verhältnis zu seinem Anteil am schlechtesten versorgte Betrieb.
+func urgency(building: Building, type: int) -> int:
+	if building.phase != Building.Phase.DONE:
+		return -1
+	var def: GameData.BuildingDef = def_of(building)
+	return _supply(building, def.work.input_for(type)) * 60 / settings[building.player].share(type, def.id)
+
+
+## Fertiger Betrieb, dem noch der Arbeiter fehlt?
+func wants_worker(building: Building) -> bool:
+	return building.phase == Building.Phase.DONE and building.crew == 0 and def_of(building).work != null
 
 
 func total_steps(building: Building) -> int:

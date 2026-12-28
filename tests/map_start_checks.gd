@@ -42,6 +42,14 @@ func check_starts(size: int, player_counts: Array[int]) -> void:
 					if pure:
 						rock_nodes += 1
 				check(rock_nodes >= 40, "%s: nur %d Bergknoten" % [label, rock_nodes])
+				var mines: Dictionary[int, int] = {}
+				for node: int in sim.map.grid.nodes_in_radius(start, data.start_territory_radius):
+					if sim.rules.classes[node] == BuildRules.BuildClass.MINE and sim.map.owner[node] == player:
+						for near: int in sim.map.grid.nodes_in_radius(node, 2):
+							if sim.map.deposit_amount(near) > 0:
+								mines[sim.map.deposit_kind(near)] = mines.get(sim.map.deposit_kind(near), 0) + 1
+				for kind: int in [WorldMap.Deposit.COAL, WorldMap.Deposit.IRON, WorldMap.Deposit.GOLD, WorldMap.Deposit.GRANITE]:
+					check(mines.has(kind), "%s: kein Bergwerksplatz für Vorkommen %d" % [label, kind])
 				sim.economy.remove(sim.map.object_ref[start])
 				sim.rules.update()
 				check(sim.rules.classes[start] >= BuildRules.BuildClass.LARGE, label + ": Startplatz groß")

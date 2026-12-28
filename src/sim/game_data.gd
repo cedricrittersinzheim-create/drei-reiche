@@ -5,10 +5,20 @@ extends RefCounted
 
 const SIZES: PackedStringArray = ["small", "medium", "large", "mine", "harbor"]
 const SLOPE_KEYS: PackedStringArray = ["small", "medium", "large", "mine"]
-const ACTIONS: PackedStringArray = ["fell", "plant", "quarry", "craft"]
+const ACTIONS: PackedStringArray = ["fell", "plant", "quarry", "fish", "hunt", "farm", "craft", "mine"]
+## Reihenfolge entspricht WorldMap.Deposit ab COAL.
+const DEPOSITS: PackedStringArray = ["coal", "iron", "gold", "granite"]
 const USES: PackedStringArray = ["building", "mine", "flag", "none"]
 ## Reihenfolge entspricht WorldMap.Terrain.
 const TERRAIN_IDS: PackedStringArray = ["wiese", "wald", "berg", "sand", "sumpf", "wasser", "schnee"]
+
+
+## Zutat eines Betriebs: Jede der genannten Waren ist recht.
+class InputDef:
+	extends RefCounted
+	var types: PackedInt32Array = PackedInt32Array()
+	## So viele davon hält der Betrieb vorrätig.
+	var stock: int
 
 
 ## Tätigkeit eines Betriebs. Warenarten sind Nummern, -1 = keine.
@@ -16,12 +26,31 @@ class WorkDef:
 	extends RefCounted
 	var action: String
 	var worker: String
-	var input: int = -1
-	var input_stock: int = 0
-	var output: int = -1
+	var tool: int = -1
+	## Je Arbeitsgang wird eine Ware jeder Zutat verbraucht.
+	var inputs: Array[InputDef] = []
+	## Mehrere Erzeugnisse entstehen abwechselnd.
+	var outputs: PackedInt32Array = PackedInt32Array()
+	var makes_tools: bool = false
+	var makes_animals: bool = false
+	## WorldMap.Deposit eines Bergwerks.
+	var deposit: int = 0
+	## So viele Felder legt ein Hof höchstens an.
+	var fields: int = 0
 	var radius: int = 0
 	var work_ticks: int
 	var rest_ticks: int = 0
+
+	## Arbeitet der Betrieb im eigenen Haus?
+	func is_indoor() -> bool:
+		return action == "craft" or action == "mine"
+
+	## Zutat, zu der diese Ware passt, oder null.
+	func input_for(type: int) -> InputDef:
+		for input: InputDef in inputs:
+			if input.types.has(type):
+				return input
+		return null
 
 
 class BuildingDef:
@@ -51,6 +80,8 @@ class WareDef:
 	extends RefCounted
 	var id: StringName
 	var name: String
+	var is_tool: bool = false
+	var is_food: bool = false
 
 
 class SlopeRule:
@@ -98,6 +129,25 @@ var tree_growth_min: int
 var tree_growth_max: int
 var tree_species: int
 var rock_max_amount: int
+var field_growth_min: int
+var field_growth_max: int
+var field_wither: int
+var deposit_max: int
+var fish_max: int
+var fish_growth: int
+## Ab diesen Mengen meldet der Geologe mittlere und reiche Vorkommen.
+var deposit_medium: int
+var deposit_rich: int
+var nodes_per_animal: int
+var animal_return: int
+var animal_rest: int
+var geologist_radius: int
+var geologist_samples: int
+var geologist_work: int
+var sign_ticks: int
+var default_share: int
+var max_share: int
+var max_tool_target: int
 var road_walk_ticks: int
 var road_uphill_ticks: int
 var road_max_step: int
@@ -225,6 +275,29 @@ func _parse_rules(source: Dictionary) -> void:
 		errors.append("rules.tree: 'growth_ticks_max' ist kleiner als 'growth_ticks_min'.")
 	var rock: Dictionary = _entry(source.get("rock"), "rules.rock")
 	rock_max_amount = _integer(rock, "max_amount", "rules.rock", 1, 15)
+	var field: Dictionary = _entry(source.get("field"), "rules.field")
+	field_growth_min = _integer(field, "growth_ticks_min", "rules.field", 1, 1000000)
+	field_growth_max = _integer(field, "growth_ticks_max", "rules.field", field_growth_min, 1000000)
+	field_wither = _integer(field, "wither_ticks", "rules.field", 1, 1000000)
+	var deposit: Dictionary = _entry(source.get("deposit"), "rules.deposit")
+	deposit_max = _integer(deposit, "max_amount", "rules.deposit", 1, WorldMap.DEPOSIT_MASK)
+	fish_max = _integer(deposit, "fish_amount", "rules.deposit", 1, WorldMap.DEPOSIT_MASK)
+	fish_growth = _integer(deposit, "fish_growth_ticks", "rules.deposit", 1, 1000000)
+	deposit_medium = _integer(deposit, "low_amount", "rules.deposit", 1, deposit_max)
+	deposit_rich = _integer(deposit, "high_amount", "rules.deposit", deposit_medium, deposit_max)
+	var wildlife: Dictionary = _entry(source.get("wildlife"), "rules.wildlife")
+	nodes_per_animal = _integer(wildlife, "nodes_per_animal", "rules.wildlife", 10, 100000)
+	animal_return = _integer(wildlife, "return_ticks", "rules.wildlife", 1, 1000000)
+	animal_rest = _integer(wildlife, "rest_ticks", "rules.wildlife", 1, 100000)
+	var geologist: Dictionary = _entry(source.get("geologist"), "rules.geologist")
+	geologist_radius = _integer(geologist, "radius", "rules.geologist", 1, 20)
+	geologist_samples = _integer(geologist, "samples", "rules.geologist", 1, 100)
+	geologist_work = _integer(geologist, "work_ticks", "rules.geologist", 1, 100000)
+	sign_ticks = _integer(geologist, "sign_ticks", "rules.geologist", 1, 1000000)
+	var economy: Dictionary = _entry(source.get("economy"), "rules.economy")
+	max_share = _integer(economy, "max_share", "rules.economy", 1, 60)
+	default_share = _integer(economy, "default_share", "rules.economy", 1, max_share)
+	max_tool_target = _integer(economy, "max_tool_target", "rules.economy", 0, 1000)
 	var road: Dictionary = _entry(source.get("road"), "rules.road")
 	road_walk_ticks = _integer(road, "walk_ticks", "rules.road", 1, 1000)
 	road_uphill_ticks = _integer(road, "uphill_ticks", "rules.road", 0, 1000)
@@ -303,15 +376,49 @@ func _parse_work(source: Dictionary, path: String) -> WorkDef:
 	work.work_ticks = _integer(source, "work_ticks", path, 1, 100000)
 	if not ACTIONS.has(work.action):
 		errors.append("%s: Unbekannte Tätigkeit '%s'." % [path, work.action])
-	if work.action != "plant":
-		work.output = _ware("output", _text(source, "output", path), path)
-	if work.action == "craft":
-		work.input = _ware("input", _text(source, "input", path), path)
-		work.input_stock = _integer(source, "input_stock", path, 1, 100)
+	if source.has("tool"):
+		work.tool = _ware("tool", _text(source, "tool", path), path)
+		if work.tool >= 0 and not wares[work.tool].is_tool:
+			errors.append("%s: '%s' ist kein Werkzeug." % [path, wares[work.tool].name])
+	work.makes_tools = _flag(source, "output_tools", path)
+	work.makes_animals = _flag(source, "output_animal", path)
+	if source.has("outputs"):
+		work.outputs = _ware_list(source, "outputs", path)
+	var kinds: int = (0 if work.outputs.is_empty() else 1) + (1 if work.makes_tools else 0) + (1 if work.makes_animals else 0)
+	if kinds != (0 if work.action == "plant" else 1):
+		errors.append("%s: Genau eine Art von Erzeugnis nötig, beim Pflanzen keine." % path)
+	if work.is_indoor():
+		for item: Variant in _array(source, "inputs", path):
+			var entry: Dictionary = _entry(item, path + ".inputs")
+			var input: InputDef = InputDef.new()
+			input.types = _ware_list(entry, "wares", path + ".inputs")
+			input.stock = _integer(entry, "stock", path + ".inputs", 1, 100)
+			for type: int in input.types:
+				if work.input_for(type) != null:
+					errors.append("%s: '%s' kommt in zwei Zutaten vor." % [path, wares[type].name])
+			work.inputs.append(input)
 	else:
-		work.radius = _integer(source, "radius", path, 1, 20)
 		work.rest_ticks = _integer(source, "rest_ticks", path, 1, 100000)
+	if work.action != "craft":
+		work.radius = _integer(source, "radius", path, 1, 20)
+	if work.action == "farm":
+		work.fields = _integer(source, "fields", path, 1, 100)
+	if work.action == "mine":
+		work.deposit = DEPOSITS.find(_text(source, "deposit", path)) + 1
+		if work.deposit == 0:
+			errors.append("%s: Unbekanntes Vorkommen." % path)
 	return work
+
+
+func _ware_list(source: Dictionary, key: String, path: String) -> PackedInt32Array:
+	var result: PackedInt32Array = PackedInt32Array()
+	for id: Variant in _array(source, key, path):
+		var type: int = _ware(key, str(id), path)
+		if type >= 0:
+			result.append(type)
+	if result.is_empty():
+		errors.append("%s: '%s' ist leer." % [path, key])
+	return result
 
 
 func _ware(key: String, id: String, path: String) -> int:
@@ -339,6 +446,10 @@ func _parse_wares(source: Dictionary) -> void:
 		if ware_index(def.id) >= 0:
 			errors.append("wares.%s: Kennung doppelt vergeben." % def.id)
 			continue
+		def.is_tool = entry.get("use") == "tool"
+		def.is_food = entry.get("use") == "food"
+		if entry.has("use") and not def.is_tool and not def.is_food:
+			errors.append("wares.%s: Unbekannte Verwendung '%s'." % [def.id, entry["use"]])
 		wares.append(def)
 	if wares.is_empty():
 		errors.append("wares: Mindestens eine Ware nötig.")

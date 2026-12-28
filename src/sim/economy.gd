@@ -6,10 +6,20 @@ extends RefCounted
 const PLAN_INTERVAL: int = 10
 ## Pause, bevor ein Siedler ohne Heimweg erneut sucht.
 const LOST_WAIT: int = 100
+## Pause, bevor ein untätiger Betrieb erneut nachsieht.
+const IDLE_WAIT: int = 40
+## Ein Schlosser ohne Auftrag fragt seltener nach.
+const NO_ORDER_WAIT: int = 120
 ## Ein Betrieb meldet höchstens alle fünf Minuten, dass er nichts findet.
 const NOTICE_PAUSE: int = 6000
 ## So viele Arbeitsorte prüft ein Arbeiter je Versuch auf einen Fußweg.
 const SPOT_ATTEMPTS: int = 4
+## Aussäen steht hinter jeder Ernte zurück.
+const SOW_RANK: int = 10000
+const DEPOSIT_NAME: Dictionary[int, String] = {
+	WorldMap.Deposit.COAL: "Kohle", WorldMap.Deposit.IRON: "Eisenerz",
+	WorldMap.Deposit.GOLD: "Gold", WorldMap.Deposit.GRANITE: "Granit",
+}
 
 
 class Notice:
@@ -28,6 +38,9 @@ var map: WorldMap
 var grid: HexGrid
 var data: GameData
 var forest: Forest
+var production: Production
+var wildlife: Wildlife
+var geology: Geology
 var settlers: Dictionary[int, Settler] = {}
 var next_settler_id: int = 1
 var next_building_id: int = 1
@@ -49,6 +62,9 @@ func _init(goods: Transport, trees: Forest, map_seed: int) -> void:
 	data = rules.data
 	forest = trees
 	_seed = map_seed
+	production = Production.new(transport)
+	wildlife = Wildlife.new(rules, map_seed)
+	geology = Geology.new(map, data)
 
 
 func step(tick: int) -> void:
@@ -73,6 +89,8 @@ func step(tick: int) -> void:
 		_welcome_newcomers()
 	for id: int in settlers.keys():
 		_step_settler(settlers[id])
+	wildlife.step(tick, settlers)
+	geology.step(tick)
 
 
 #region Gebäude
@@ -122,6 +140,12 @@ func remove(id: int) -> void:
 		for i: int in building.stock[type]:
 			transport.count_loss(building.player, type, building.node)
 	houses.all.erase(id)
+	# Wer hier wohnte, sucht sich ein anderes Lager.
+	for i: int in building.settlers + building.animals:
+		var job: int = Settler.Job.CARRIER if i < building.settlers else Settler.Job.PACK_ANIMAL
+		var guest: Settler = Settler.create(building.player, job, building.node)
+		guest.task = Settler.Task.HOME
+		_register(guest)
 	map.clear_object(building.node)
 	for part: int in rules.rules.footprint(building.node, data.buildings[building.type].size):
 		map.clear_object(part)
@@ -132,22 +156,42 @@ func remove(id: int) -> void:
 #region Planung
 
 
-## Baustellen und Betriebe bestellen im nächsten Lager; ältere zuerst.
+## Bestellt Fehlendes im nächsten Lager. Wer am schlechtesten versorgt ist,
+## kommt zuerst; bei Gleichstand das ältere Gebäude.
 func _order_wares(player: int, stores: Array[Building]) -> void:
 	var unordered: Array[Array] = transport.unordered_wares(player)
+	var wanted: Dictionary[int, Array] = {}
 	for building: Building in houses.all.values():
-		if building.player != player or building.phase == Building.Phase.LEVELING or not _is_connected(building, stores):
+		if building.player != player or not _is_connected(building, stores):
 			continue
-		for type: int in data.wares.size():
-			for i: int in houses.missing(building, type):
-				var store: Building = _nearest(stores, houses.flag_of(building),
-					func(candidate: Building) -> bool: return candidate.stock[type] > 0)
-				if store != null:
-					store.stock[type] -= 1
-					store.outbox.append(Vector2i(type, building.id))
-					building.coming[type] += 1
-				elif not transport.divert(unordered[type], building):
-					break
+		for type: int in houses.needed_types(building):
+			if houses.missing(building, type) > 0:
+				if not wanted.has(type):
+					wanted[type] = []
+				wanted[type].append(building)
+	for type: int in wanted:
+		var waiting: Array = wanted[type]
+		while not waiting.is_empty():
+			var building: Building = waiting[0]
+			for other: Building in waiting:
+				if houses.urgency(other, type) < houses.urgency(building, type):
+					building = other
+			if not _order_one(building, type, stores, unordered[type]) or houses.missing(building, type) == 0:
+				waiting.erase(building)
+
+
+func _order_one(building: Building, type: int, stores: Array[Building], unordered: Array) -> bool:
+	# Eine andere Zutat derselben Art kann den Bedarf schon gedeckt haben.
+	if houses.missing(building, type) == 0:
+		return false
+	var store: Building = _nearest(stores, houses.flag_of(building),
+		func(candidate: Building) -> bool: return candidate.stock[type] > 0)
+	if store == null:
+		return transport.divert(unordered, building)
+	store.stock[type] -= 1
+	store.outbox.append(Vector2i(type, building.id))
+	building.coming[type] += 1
+	return true
 
 
 ## Teilt freie Siedler ein. Sie brauchen eine Straße zum Arbeitsplatz.
@@ -165,11 +209,40 @@ func _recruit(player: int, stores: Array[Building]) -> void:
 		var job: int = _needed_job(building)
 		if job < 0:
 			continue
+		var tool: int = houses.def_of(building).work.tool if job == Settler.Job.WORKER else Settler.NOTHING
 		var store: Building = _nearest(stores, houses.flag_of(building),
-			func(candidate: Building) -> bool: return candidate.settlers > 0)
+			func(candidate: Building) -> bool: return candidate.settlers > 0 and (tool < 0 or candidate.stock[tool] > 0))
 		if store != null:
 			store.settlers -= 1
 			building.crew = _employ(building, store.node, job)
+			_hand_tool(store, settlers[building.crew], tool)
+		elif tool >= 0 and _tick >= building.quiet_until and houses.stored(player, tool) == 0 and _is_connected(building, stores):
+			building.quiet_until = _tick + NOTICE_PAUSE
+			_tell(building, "%s: Es fehlt ein Werkzeug (%s)" % [houses.def_of(building).name, data.wares[tool].name], true)
+
+
+static func _hand_tool(store: Building, settler: Settler, tool: int) -> void:
+	if tool >= 0:
+		store.stock[tool] -= 1
+		settler.tool = tool
+
+
+## Schickt einen Geologen zu einer Flagge. Liefert einen Hinderungsgrund oder "".
+func send_geologist(flag: int, player: int) -> String:
+	var hammer: int = data.ware_index(&"hammer")
+	if not grid.nodes_in_radius(flag, data.geologist_radius).has(_next_sample(flag, flag, player)):
+		return "In der Nähe gibt es keinen unerforschten Berg"
+	var store: Building = _nearest(houses.storages(player), flag,
+		func(candidate: Building) -> bool: return candidate.settlers > 0 and candidate.stock[hammer] > 0)
+	if store == null:
+		return "Der Geologe braucht einen freien Siedler, einen Hammer und eine Straße zur Flagge"
+	store.settlers -= 1
+	var settler: Settler = Settler.create(player, Settler.Job.GEOLOGIST, store.node)
+	settler.flag = flag
+	settler.samples = data.geologist_samples
+	_hand_tool(store, settler, hammer)
+	_register(settler)
+	return ""
 
 
 func _is_connected(building: Building, stores: Array[Building]) -> bool:
@@ -350,8 +423,13 @@ func _step_settler(settler: Settler) -> void:
 			_work_inside(settler, houses.all[settler.house])
 		Settler.Task.OUT:
 			settler.task = Settler.Task.WORK
+			if settler.job == Settler.Job.GEOLOGIST:
+				settler.timer = data.geologist_work
+				return
 			settler.timer = data.level_ticks if settler.job == Settler.Job.LEVELER \
 				else houses.def_of(houses.all[settler.house]).work.work_ticks
+		Settler.Task.WORK when settler.job == Settler.Job.GEOLOGIST:
+			_take_sample(settler)
 		Settler.Task.WORK:
 			_work_outside(settler, houses.all[settler.house])
 		Settler.Task.BACK:
@@ -371,6 +449,12 @@ func _travel(settler: Settler) -> void:
 		route = _route_to_house(settler.node(), building)
 		if route.is_empty():
 			building.crew = 0
+	elif settler.job == Settler.Job.GEOLOGIST:
+		if settler.node() == settler.flag:
+			_walk_to_sample(settler)
+			return
+		if network.flags.has(settler.flag):
+			route = _road_route(settler.node(), settler.flag)
 	else:
 		var segment: RoadSegment = network.segments.get(settler.segment)
 		if segment != null:
@@ -400,6 +484,8 @@ func _go_home(settler: Settler) -> void:
 				building.animals += 1
 			else:
 				building.settlers += 1
+				if settler.tool != Settler.NOTHING:
+					building.stock[settler.tool] += 1
 			settlers.erase(settler.id)
 			return
 	var route: PackedInt32Array = _route_home(settler)
@@ -418,6 +504,7 @@ func _send_home(settler: Settler) -> void:
 		settler.load_house = 0
 	settler.house = 0
 	settler.segment = 0
+	settler.prey = 0
 	settler.timer = 0
 	settler.task = Settler.Task.HOME
 	settler.forget_trail()
@@ -443,18 +530,36 @@ func _work_inside(settler: Settler, building: Building) -> void:
 		return
 	if settler.timer > 0:
 		settler.timer -= 1
-		if settler.timer == 0 and def.work.action == "craft":
-			_produce(settler, def.work.output)
-			_step_out(settler, building)
+		if settler.timer == 0 and building.product != Building.NOTHING:
+			_finish_product(settler, building)
 		return
 	if own != null:
 		_step_out(settler, building)
-	elif def.work.action != "craft":
-		_look_for_spot(settler, building, def.work)
-	elif building.stock[def.work.input] > 0:
-		building.stock[def.work.input] -= 1
-		transport.used[building.player][def.work.input] += 1
+	elif not def.work.is_indoor():
+		if not def.work.outputs.is_empty() and production.is_enough(building.player, def.work.outputs[0]):
+			settler.timer = IDLE_WAIT
+		else:
+			_look_for_spot(settler, building, def.work)
+	elif production.start(building):
+		building.exhausted = false
 		settler.timer = def.work.work_ticks
+	else:
+		var obstacle: int = production.obstacle(building)
+		settler.timer = NO_ORDER_WAIT if obstacle == Production.Obstacle.NO_ORDER else IDLE_WAIT
+		if obstacle == Production.Obstacle.NO_DEPOSIT:
+			_tell_exhausted(building, "%s: Das Vorkommen ist erschöpft" % def.name)
+
+
+func _finish_product(settler: Settler, building: Building) -> void:
+	var type: int = building.product
+	building.product = Building.NOTHING
+	if type == Building.ANIMAL:
+		var animal: Settler = Settler.create(building.player, Settler.Job.PACK_ANIMAL, building.node)
+		animal.task = Settler.Task.HOME
+		_register(animal)
+		return
+	_produce(settler, type)
+	_step_out(settler, building)
 
 
 func _step_out(settler: Settler, building: Building) -> void:
@@ -560,31 +665,81 @@ func _come_in(settler: Settler, building: Building) -> void:
 
 
 func _look_for_spot(settler: Settler, building: Building, work: GameData.WorkDef) -> void:
-	var ranked: Array[int] = []
-	for node: int in grid.nodes_in_radius(building.node, work.radius):
-		if _is_spot(node, building.player, work.action):
-			var luck: int = SimRng.hash3(_seed + building.id, node, _tick)
-			# Gepflanzt wird verstreut, geerntet möglichst nah.
-			var rank: int = luck % 4096 if work.action == "plant" else grid.distance(building.node, node) * 8 + luck % 16
-			ranked.append(rank << IntHeap.NODE_BITS | node)
-	ranked.sort()
-	for entry: int in ranked.slice(0, SPOT_ATTEMPTS):
-		var node: int = entry & IntHeap.NODE_MASK
-		var path: PackedInt32Array = rules.find_walk(houses.flag_of(building), node)
-		if path.size() < 2:
-			continue
-		building.exhausted = false
-		settler.spot = node
-		var route: PackedInt32Array = PackedInt32Array([building.node])
-		# Er bleibt neben dem Baum oder Fels stehen.
-		route.append_array(path.slice(0, path.size() - 1))
-		settler.walk(route, Settler.Task.OUT)
-		return
+	if work.action == "hunt":
+		if _stalk(settler, building, work):
+			return
+	else:
+		var ranked: Array[int] = _rank_spots(building, work)
+		if not ranked.is_empty() and _walk_to_spot(settler, building, ranked[0] & IntHeap.NODE_MASK, work.action == "fish"):
+			return
+		# Das beste Ziel ist unerreichbar, etwa am anderen Ufer: das beste erreichbare nehmen.
+		if ranked.size() > 1:
+			var area: Dictionary[int, bool] = rules.walkable_area(houses.flag_of(building), work.radius + 2)
+			for entry: int in ranked:
+				if area.has(entry & IntHeap.NODE_MASK) and _walk_to_spot(settler, building, entry & IntHeap.NODE_MASK, work.action == "fish"):
+					return
 	settler.timer = work.rest_ticks
+	# Ein Bauer wartet zwischen Saat und Ernte, ein Jäger auf neues Wild.
+	if work.action == "farm" and _has_field(building, work.radius) or work.action == "hunt":
+		building.exhausted = false
+	else:
+		_tell_exhausted(building, "%s findet nichts mehr zu tun" % houses.def_of(building).name)
+
+
+func _has_field(building: Building, radius: int) -> bool:
+	for node: int in grid.nodes_in_radius(building.node, radius):
+		if map.object_kind[node] == WorldMap.Obj.FIELD:
+			return true
+	return false
+
+
+func _tell_exhausted(building: Building, text: String) -> void:
 	building.exhausted = true
 	if _tick >= building.quiet_until:
 		building.quiet_until = _tick + NOTICE_PAUSE
-		_tell(building, "%s findet nichts mehr zu tun" % houses.def_of(building).name, true)
+		_tell(building, text, true)
+
+
+func _rank_spots(building: Building, work: GameData.WorkDef) -> Array[int]:
+	var ranked: Array[int] = []
+	var fields: int = 0
+	for node: int in grid.nodes_in_radius(building.node, work.radius):
+		if map.object_kind[node] == WorldMap.Obj.FIELD:
+			fields += 1
+		if not _is_spot(node, building.player, work.action):
+			continue
+		var luck: int = SimRng.hash3(_seed + building.id, node, _tick)
+		# Gepflanzt wird verstreut, geerntet möglichst nah, reife Felder vor neuer Saat.
+		var rank: int = luck % 4096 if work.action == "plant" else grid.distance(building.node, node) * 8 + luck % 16
+		if work.action == "farm" and map.object_kind[node] == WorldMap.Obj.NONE:
+			rank += SOW_RANK
+		ranked.append(rank << IntHeap.NODE_BITS | node)
+	ranked.sort()
+	if fields >= work.fields:
+		return ranked.filter(func(entry: int) -> bool: return entry >> IntHeap.NODE_BITS < SOW_RANK)
+	return ranked
+
+
+## onto: Der Arbeitsort wird betreten, sonst bleibt er davor stehen.
+func _walk_to_spot(settler: Settler, building: Building, node: int, onto: bool) -> bool:
+	var path: PackedInt32Array = rules.find_walk(houses.flag_of(building), node, houses.def_of(building).work.radius)
+	if path.size() < 2:
+		return false
+	building.exhausted = false
+	settler.spot = node
+	var route: PackedInt32Array = PackedInt32Array([building.node])
+	route.append_array(path if onto else path.slice(0, path.size() - 1))
+	settler.walk(route, Settler.Task.OUT)
+	return true
+
+
+func _stalk(settler: Settler, building: Building, work: GameData.WorkDef) -> bool:
+	var animal: Wildlife.Animal = wildlife.nearest(building.node, work.radius)
+	if animal == null or not _walk_to_spot(settler, building, animal.next, false):
+		return false
+	animal.hunter = settler.id
+	settler.prey = animal.id
+	return true
 
 
 func _is_spot(node: int, player: int, action: String) -> bool:
@@ -593,6 +748,11 @@ func _is_spot(node: int, player: int, action: String) -> bool:
 			return map.object_kind[node] == WorldMap.Obj.TREE and map.tree_stage(node) == data.tree_stages - 1
 		"quarry":
 			return map.object_kind[node] == WorldMap.Obj.ROCK
+		"fish":
+			return map.object_kind[node] == WorldMap.Obj.NONE and _best_shoal(node) != HexGrid.NONE
+		"farm":
+			if map.object_kind[node] == WorldMap.Obj.FIELD:
+				return map.object_data[node] == Forest.RIPE and map.owner[node] == player
 	if map.object_kind[node] != WorldMap.Obj.NONE or map.owner[node] != player or grid.is_edge(node):
 		return false
 	for triangle: int in grid.triangles_around(node):
@@ -605,6 +765,17 @@ func _is_spot(node: int, player: int, action: String) -> bool:
 	return true
 
 
+## Fischreichster Nachbar oder NONE.
+func _best_shoal(node: int) -> int:
+	var best: int = HexGrid.NONE
+	for dir: int in HexGrid.DIR_COUNT:
+		var near: int = grid.neighbor(node, dir)
+		if near != HexGrid.NONE and map.deposit_kind(near) == WorldMap.Deposit.FISH and map.deposit_amount(near) > 0 \
+				and (best == HexGrid.NONE or map.deposit_amount(near) > map.deposit_amount(best)):
+			best = near
+	return best
+
+
 func _work_outside(settler: Settler, building: Building) -> void:
 	if settler.job == Settler.Job.LEVELER:
 		_level(settler, building)
@@ -613,24 +784,85 @@ func _work_outside(settler: Settler, building: Building) -> void:
 	if settler.timer > 0:
 		return
 	var work: GameData.WorkDef = houses.def_of(building).work
-	# Ein anderer kann schneller gewesen sein; dann geht er leer zurück.
-	if _is_spot(settler.spot, building.player, work.action):
-		match work.action:
-			"fell":
-				map.clear_object(settler.spot)
-				_produce(settler, work.output)
-			"quarry":
-				var amount: int = map.rock_amount(settler.spot) - 1
-				if amount == 0:
-					map.clear_object(settler.spot)
-				else:
-					map.set_object(settler.spot, WorldMap.Obj.ROCK, map.object_data[settler.spot] - 1)
-				_produce(settler, work.output)
-			"plant":
-				forest.plant(settler.spot, _tick)
+	if work.action == "hunt":
+		if wildlife.animals.has(settler.prey):
+			wildlife.animals.erase(settler.prey)
+			_produce(settler, work.outputs[0])
+		settler.prey = 0
+	elif _is_spot(settler.spot, building.player, work.action):
+		# Sonst war ein anderer schneller; dann geht er leer zurück.
+		_do_work_at(settler, work)
 	var back: PackedInt32Array = settler.trail.slice(1)
 	back.reverse()
 	settler.walk(back, Settler.Task.BACK)
+
+
+func _do_work_at(settler: Settler, work: GameData.WorkDef) -> void:
+	match work.action:
+		"fell":
+			map.clear_object(settler.spot)
+		"quarry":
+			if map.rock_amount(settler.spot) == 1:
+				map.clear_object(settler.spot)
+			else:
+				map.set_object(settler.spot, WorldMap.Obj.ROCK, map.object_data[settler.spot] - 1)
+		"fish":
+			var shoal: int = _best_shoal(settler.spot)
+			map.set_deposit(shoal, WorldMap.Deposit.FISH, map.deposit_amount(shoal) - 1)
+		"farm":
+			if map.object_kind[settler.spot] == WorldMap.Obj.NONE:
+				forest.sow(settler.spot, _tick)
+				return
+			map.clear_object(settler.spot)
+		"plant":
+			forest.plant(settler.spot, _tick)
+			return
+	_produce(settler, work.outputs[0])
+
+
+#endregion
+#region Geologe
+
+
+## Zufällige noch nicht untersuchte Stelle, die zu Fuß erreichbar ist.
+func _next_sample(from: int, flag: int, player: int) -> int:
+	var open: PackedInt32Array = PackedInt32Array()
+	for node: int in grid.nodes_in_radius(flag, data.geologist_radius):
+		if geology.is_open(node, player):
+			open.append(node)
+	for i: int in mini(open.size(), SPOT_ATTEMPTS):
+		var node: int = open[SimRng.hash3(_seed + from, _tick, i) % open.size()]
+		if not rules.find_walk(from, node, data.geologist_radius * 2).is_empty():
+			return node
+	return HexGrid.NONE
+
+
+func _walk_to_sample(settler: Settler) -> void:
+	var spot: int = _next_sample(settler.node(), settler.flag, settler.player) if settler.samples > 0 else HexGrid.NONE
+	if spot == HexGrid.NONE:
+		_send_home(settler)
+		return
+	settler.samples -= 1
+	settler.spot = spot
+	settler.walk(rules.find_walk(settler.node(), spot, data.geologist_radius * 2), Settler.Task.OUT)
+
+
+func _take_sample(settler: Settler) -> void:
+	settler.timer -= 1
+	if settler.timer > 0:
+		return
+	var known: bool = false
+	var found: Geology.Sign = geology.examine(settler.spot, settler.player, _tick)
+	for sign: Geology.Sign in geology.signs.values():
+		known = known or (sign != found and sign.player == settler.player and sign.kind == found.kind
+			and grid.distance(sign.node, found.node) <= data.geologist_radius * 2)
+	if found.level > 0 and not known:
+		_tell_at(settler.player, settler.spot, "Der Geologe hat %s gefunden" % DEPOSIT_NAME[found.kind], false)
+	_walk_to_sample(settler)
+
+
+#endregion
+#region Planieren
 
 
 ## Gleicht die sechs Nachbarn Stufe für Stufe an den Bauplatz an.
@@ -670,9 +902,13 @@ func _may_shift(node: int, by: int, building: Building) -> bool:
 
 
 func _tell(building: Building, text: String, is_error: bool) -> void:
+	_tell_at(building.player, building.node, text, is_error)
+
+
+func _tell_at(player: int, node: int, text: String, is_error: bool) -> void:
 	var notice: Notice = Notice.new()
-	notice.player = building.player
-	notice.node = building.node
+	notice.player = player
+	notice.node = node
 	notice.text = text
 	notice.is_error = is_error
 	notices.append(notice)
@@ -682,10 +918,12 @@ func to_dict() -> Dictionary:
 	var settler_list: Array[Array] = []
 	for settler: Settler in settlers.values():
 		settler_list.append(settler.to_array())
-	return {"settlers": settler_list, "next_settler_id": next_settler_id, "next_building_id": next_building_id}
+	return {"wildlife": wildlife.to_dict(), "signs": geology.to_array(), "settlers": settler_list, "next_settler_id": next_settler_id, "next_building_id": next_building_id}
 
 
 func restore(source: Dictionary) -> void:
+	wildlife.restore(source["wildlife"])
+	geology.restore(source["signs"])
 	next_settler_id = source["next_settler_id"]
 	next_building_id = source["next_building_id"]
 	for entry: Array in source["settlers"]:

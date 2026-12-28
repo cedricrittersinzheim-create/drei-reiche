@@ -3,7 +3,7 @@ extends RefCounted
 ## Versionierte Spielstände: Kennung, Version, Prüfsumme, komprimierte Daten.
 
 const MAGIC: String = "DREIREICHE"
-const VERSION: int = 3
+const VERSION: int = 4
 const QUICK_SLOT: String = "schnell"
 const AUTO_SLOT: String = "auto"
 
@@ -60,9 +60,76 @@ static func decode(game_data: GameData, bytes: PackedByteArray) -> LoadResult:
 		_upgrade_to_2(game_data, state)
 	if version < 3:
 		_upgrade_to_3(game_data, state)
+	if version < 4:
+		_upgrade_to_4(game_data, state)
 	result.sim = GameSim.from_dict(game_data, state)
+	if version < 4:
+		result.sim.claim_start_territory()
+		result.sim.rules.update()
+		DepositPlacer.place(result.sim.rules, result.sim.map_seed)
+		# Fischgründe und Wild hängen an den neuen Vorkommen.
+		result.sim.economy.wildlife = Wildlife.new(result.sim.transport.rules, result.sim.map_seed)
+		result.sim.economy.wildlife.populate()
 	if version < 3:
 		result.sim.add_missing_headquarters()
+	return result
+
+
+## Version 4 brachte Nahrung, Bergbau, Metall und Werkzeuge. Das Hauptquartier
+## bekommt die neuen Anfangswaren, wer schon arbeitet, sein Werkzeug.
+static func _upgrade_to_4(game_data: GameData, state: Dictionary) -> void:
+	var count: int = game_data.wares.size()
+	var transport: Dictionary = state["transport"]
+	var players: Array = state["vision"]
+	var settings: Array[Array] = []
+	for player: int in players.size():
+		settings.append(PlayerSettings.new(game_data).to_array())
+	transport["settings"] = settings
+	for key: String in ["created", "delivered", "used", "lost"]:
+		transport[key] = _widened(transport[key], count)
+	var ranks: Array[PackedInt32Array] = []
+	for old: PackedInt32Array in transport["ranks"]:
+		var wide: PackedInt32Array = old.duplicate()
+		while wide.size() < count:
+			wide.append(wide.size())
+		ranks.append(wide)
+	transport["ranks"] = ranks
+	var crafting: Dictionary[int, Array] = {}
+	for house: Array in transport["houses"]:
+		var old_count: int = (house[5] as PackedInt32Array).size()
+		var amounts: Array = _widened([house[5], house[6]], count)
+		house[5] = amounts[0]
+		house[6] = amounts[1]
+		if house.size() < 15:
+			house.append_array([Building.NOTHING, 0])
+		if game_data.buildings[StringName(str(house[1]))].headquarters:
+			for type: int in range(old_count, count):
+				house[5][type] = game_data.start_wares[type]
+				transport["created"][house[3]][type] += game_data.start_wares[type]
+		crafting[house[0]] = house
+	for settler: Array in state["economy"]["settlers"]:
+		settler.append_array([Settler.NOTHING, HexGrid.NONE, 0, 0])
+		var house: Array = crafting.get(settler[4], [])
+		if house.is_empty() or settler[2] != Settler.Job.WORKER:
+			continue
+		var work: GameData.WorkDef = game_data.buildings[StringName(str(house[1]))].work
+		settler[13] = work.tool
+		transport["created"][house[3]][work.tool] += 1
+		if work.is_indoor() and settler[3] == Settler.Task.INSIDE and settler[9] > 0:
+			house[14] = work.outputs[0]
+	var empty: PackedByteArray = PackedByteArray()
+	empty.resize((state["heights"] as PackedByteArray).size())
+	state["deposit"] = empty
+	state["economy"]["wildlife"] = {"animals": [], "next_id": 1}
+	state["economy"]["signs"] = []
+
+
+static func _widened(lists: Array, count: int) -> Array[PackedInt32Array]:
+	var result: Array[PackedInt32Array] = []
+	for old: PackedInt32Array in lists:
+		var wide: PackedInt32Array = old.duplicate()
+		wide.resize(count)
+		result.append(wide)
 	return result
 
 

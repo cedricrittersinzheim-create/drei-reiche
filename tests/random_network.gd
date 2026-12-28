@@ -37,8 +37,9 @@ func _random_play(sim: GameSim, rng: SimRng, ticks: int) -> void:
 				var path: PackedInt32Array = sim.transport.rules.find_path(node, other, player)
 				sim.queue(SimCommand.road(player, path, rng.percent(60)))
 			elif roll < 57:
-				var types: Array[StringName] = [&"holzfaeller", &"foerster", &"steinmetz", &"saegewerk", &"lagerhaus"]
+				var types: Array[StringName] = sim.data.building_order
 				sim.queue(SimCommand.create(K.PLACE_BUILDING, player, node, types[rng.below(types.size())]))
+				_random_setting(sim, rng, player)
 			elif roll < 65:
 				sim.queue(SimCommand.create(K.DEMOLISH, player, node))
 			else:
@@ -52,3 +53,13 @@ func _random_play(sim: GameSim, rng: SimRng, ticks: int) -> void:
 		check(grown.x in [0, newcomers] and grown.y in [0, newcomers], "Takt %d: Menschen %s" % [sim.tick, grown])
 		if i % 40 == 0:
 			_check_all(sim, "Takt %d" % sim.tick)
+
+
+func _random_setting(sim: GameSim, rng: SimRng, player: int) -> void:
+	var ware: StringName = sim.data.wares[rng.below(sim.data.wares.size())].id
+	var house: StringName = sim.data.building_order[rng.below(sim.data.building_order.size())]
+	sim.queue(SimCommand.setting(K.SET_STOCK_LIMIT, player, ware, rng.between(-1, 20)))
+	sim.queue(SimCommand.setting(K.SET_TOOL_TARGET, player, ware, rng.below(5)))
+	sim.queue(SimCommand.setting(K.SET_SHARE, player, StringName("%s:%s" % [ware, house]), rng.below(6)))
+	var flags: Array[int] = sim.transport.network.flags.keys()
+	sim.queue(SimCommand.create(K.SEND_GEOLOGIST, player, flags[rng.below(flags.size())]))

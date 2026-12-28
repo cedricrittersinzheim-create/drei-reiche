@@ -3,7 +3,7 @@ extends RefCounted
 ## Ein Siedler unterwegs oder in seinem Betrieb. Träger auf ihrem Abschnitt
 ## führt Transport als Carrier; freie Siedler zählt das Lager.
 
-enum Job { CARRIER, PACK_ANIMAL, LEVELER, BUILDER, WORKER, PORTER }
+enum Job { CARRIER, PACK_ANIMAL, LEVELER, BUILDER, WORKER, PORTER, GEOLOGIST }
 ## TRAVEL zum Arbeitsplatz, HOME ins Lager, INSIDE im Gebäude, OUT zum
 ## Arbeitsort, WORK dort tätig, BACK zur Flagge, ENTER ins Gebäude.
 enum Task { TRAVEL, HOME, INSIDE, OUT, WORK, BACK, ENTER }
@@ -27,6 +27,13 @@ var spot: int = HexGrid.NONE
 ## Warenart in der Hand und das Gebäude, für das sie bestellt ist (0 = offen).
 var load: int = NOTHING
 var load_house: int = 0
+## Werkzeug seines Berufs; es kehrt mit ihm ins Lager zurück.
+var tool: int = NOTHING
+## Geologe: Zielflagge und übrige Proben.
+var flag: int = HexGrid.NONE
+var samples: int = 0
+## Jäger: verfolgtes Tier, 0 = keins.
+var prey: int = 0
 
 
 static func create(for_player: int, new_job: int, at_node: int) -> Settler:
@@ -59,7 +66,7 @@ func forget_trail() -> void:
 
 
 func to_array() -> Array:
-	return [id, player, job, task, house, segment, trail, at, progress, timer, spot, load, load_house]
+	return [id, player, job, task, house, segment, trail, at, progress, timer, spot, load, load_house, tool, flag, samples, prey]
 
 
 static func from_array(source: Array) -> Settler:
@@ -77,4 +84,8 @@ static func from_array(source: Array) -> Settler:
 	settler.spot = source[10]
 	settler.load = source[11]
 	settler.load_house = source[12]
+	settler.tool = source[13]
+	settler.flag = source[14]
+	settler.samples = source[15]
+	settler.prey = source[16]
 	return settler

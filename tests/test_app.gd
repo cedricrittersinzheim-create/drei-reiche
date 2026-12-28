@@ -236,14 +236,22 @@ func test_every_building_has_models() -> void:
 			check(library.mesh("frame_%d_%d" % [def.size, stage]).get_surface_count() > 0, "Rohbau %s" % def.id)
 		if def.work != null:
 			check(library.mesh("person_%s" % def.work.action).get_surface_count() > 0, "Figur %s" % def.work.worker)
+	for ware: GameData.WareDef in data.wares:
+		check(library.mesh("ware_%s" % ware.id).get_surface_count() > 0, "Ware %s" % ware.name)
+	for stage: int in Forest.RIPE + 1:
+		check(library.mesh("field_%d" % stage).get_surface_count() > 0, "Feld %d" % stage)
+	for kind: int in 5:
+		for level: int in 4:
+			check(library.mesh("sign_%d_%d" % [kind, level]).get_surface_count() > 0, "Schild %d %d" % [kind, level])
+	check(library.mesh("deer").get_surface_count() > 0 and library.mesh("person_geologist").get_surface_count() > 0, "Wild und Geologe")
 
 
 func test_transport_panel_changes_the_order() -> void:
 	await _open()
 	var panel: TransportPanel = _main.find_children("*", "TransportPanel", true, false)[0]
-	check(not panel.visible, "Anfangs geschlossen")
+	check(not panel.is_visible_in_tree(), "Anfangs geschlossen")
 	await _key(KEY_T)
-	check(panel.visible, "T öffnet die Warenliste")
+	check(panel.is_visible_in_tree(), "T öffnet die Warenliste")
 	var before: PackedInt32Array = _main.view.sim.transport.transport_order(0)
 	for button: Button in panel.find_children("*", "Button", true, false):
 		if button.text == "Später" and not button.disabled:
@@ -252,6 +260,44 @@ func test_transport_panel_changes_the_order() -> void:
 	await _ticks(2)
 	var after: PackedInt32Array = _main.view.sim.transport.transport_order(0)
 	check_eq([after[0], after[1]], [before[1], before[0]], "Die ersten beiden Waren tauschen den Rang")
+	await _close()
+
+
+func test_economy_window_changes_settings() -> void:
+	await _open()
+	await _key(KEY_T)
+	var window: EconomyPanel = _main.find_children("*", "EconomyPanel", true, false)[0]
+	check(window.get_viewport_rect().encloses(window.get_global_rect()), "Fenster liegt ganz im Bild")
+	var settings: PlayerSettings = _main.view.sim.transport.houses.settings[0]
+	for step: Array in [[1, "kohle:eisenschmelze", "−"], [2, "axt", "+"], [3, "wasser", "−"]]:
+		(window._tabs.get_child(step[0] as int) as Button).pressed.emit()
+		check(window._pages[step[0] as int].is_visible_in_tree(), "Seite %s offen" % step[0])
+		for button: Button in window._pages[step[0] as int].find_children("*", "Button", true, false):
+			if button.get_meta("id") == StringName(str(step[1])) and button.text == step[2]:
+				button.pressed.emit()
+	await _ticks(2)
+	check_eq(settings.share(4, &"eisenschmelze"), 2, "Weniger Kohle für die Schmelze")
+	check_eq(settings.tool_targets[_main.data.ware_index(&"axt")], 1, "Eine Axt auf Vorrat")
+	check_eq(settings.limits[_main.data.ware_index(&"wasser")], EconomyPanel.HIGHEST_LIMIT, "Grenze für Wasser")
+	await _close()
+
+
+func test_send_a_geologist_with_the_mouse() -> void:
+	await _open()
+	var view: GameView = _main.view
+	var flag: int = view.sim.transport.houses.flag_of(view.sim.buildings.values()[0])
+	await _key(KEY_G)
+	check_eq(view.tool, GameView.Tool.GEOLOGIST, "G wählt den Geologen")
+	await _click(flag - 1, MOUSE_BUTTON_LEFT)
+	check_eq(view.target_node, flag, "Rastet auf die Flagge ein")
+	view.sim.economy.geology.examine(flag + 4, 0, view.sim.tick)
+	await _frames(2)
+	await _ticks(2)
+	await _point_at(flag + 4)
+	var hud: Hud = _main.find_children("*", "Hud", true, false)[0]
+	view.select_tool(GameView.Tool.NONE)
+	await _frames(2)
+	check(hud._tooltip_text.text.contains("Geologe: nichts gefunden"), "Schild wird erklärt")
 	await _close()
 
 

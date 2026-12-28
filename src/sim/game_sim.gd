@@ -44,15 +44,26 @@ static func new_game(game_data: GameData, seed_value: int, size: int, players: i
 	for player: int in players:
 		sim.vision.append(Vision.new(sim.map.grid))
 		sim.vision[player].add_source(0, sim.map.starts[player], game_data.start_vision_radius)
-		for node: int in sim.map.grid.nodes_in_radius(sim.map.starts[player], game_data.start_territory_radius):
-			sim.map.set_owner(node, player)
+	sim.claim_start_territory()
 	sim.rules = BuildRules.new(sim.map, game_data)
+	sim.rules.update()
+	DepositPlacer.place(sim.rules, seed_value)
 	sim.start_systems(players)
 	sim.forest.schedule_all(0)
+	sim.economy.wildlife.populate()
 	for player: int in players:
 		sim.economy.place_headquarters(sim.map.starts[player], player)
 	sim.rules.update()
 	return sim
+
+
+## Knoten zwischen zwei Startplätzen gehören dem näheren.
+func claim_start_territory() -> void:
+	for player: int in map.starts.size():
+		for node: int in map.grid.nodes_in_radius(map.starts[player], data.start_territory_radius):
+			var holder: int = map.owner[node]
+			if holder == WorldMap.NO_OWNER or map.grid.distance(node, map.starts[player]) < map.grid.distance(node, map.starts[holder]):
+				map.set_owner(node, player)
 
 
 ## Verkehr, Wald und Wirtschaft auf einer fertigen Karte.
@@ -124,6 +135,37 @@ func _execute(command: SimCommand) -> void:
 				transport.set_rank(command.player, type, command.value)
 		SimCommand.Kind.DEV_SET_SOURCE, SimCommand.Kind.DEV_SET_SINK, SimCommand.Kind.DEV_CLEAR_DEPOT:
 			_set_depot(command)
+		SimCommand.Kind.SEND_GEOLOGIST:
+			_send_geologist(command)
+		SimCommand.Kind.SET_STOCK_LIMIT, SimCommand.Kind.SET_TOOL_TARGET, SimCommand.Kind.SET_SHARE:
+			_change_setting(command)
+
+
+func _send_geologist(command: SimCommand) -> void:
+	var flag: RoadFlag = transport.network.flags.get(command.node)
+	if flag == null or flag.player != command.player:
+		_report(command, "Dafür ist eine eigene Flagge nötig", true)
+		return
+	var problem: String = economy.send_geologist(command.node, command.player)
+	_report(command, "Ein Geologe ist unterwegs" if problem.is_empty() else problem, not problem.is_empty())
+
+
+func _change_setting(command: SimCommand) -> void:
+	var parts: PackedStringArray = String(command.building).split(":")
+	var type: int = data.ware_index(StringName(parts[0]))
+	if type < 0:
+		return
+	var settings: PlayerSettings = transport.houses.settings[command.player]
+	match command.kind:
+		SimCommand.Kind.SET_STOCK_LIMIT:
+			settings.limits[type] = maxi(command.value, PlayerSettings.NO_LIMIT)
+		SimCommand.Kind.SET_TOOL_TARGET:
+			if data.wares[type].is_tool:
+				settings.tool_targets[type] = clampi(command.value, 0, data.max_tool_target)
+		SimCommand.Kind.SET_SHARE:
+			var consumer: GameData.BuildingDef = data.buildings.get(StringName(parts[1])) if parts.size() == 2 else null
+			if consumer != null and consumer.work != null and consumer.work.input_for(type) != null:
+				settings.set_share(type, consumer.id, command.value)
 
 
 func _build_road(command: SimCommand) -> void:
@@ -207,6 +249,9 @@ func _demolish(command: SimCommand) -> void:
 		WorldMap.Obj.ROAD:
 			transport.remove_road(map.object_ref[command.node])
 			_report(command, "Straße abgerissen", false)
+		WorldMap.Obj.FIELD:
+			map.clear_object(command.node)
+			_report(command, "Feld entfernt", false)
 		_:
 			_report(command, "Hier gibt es nichts abzureißen", true)
 
@@ -255,6 +300,7 @@ func to_dict() -> Dictionary:
 		"object_kind": map.object_kind,
 		"object_data": map.object_data,
 		"object_ref": map.object_ref,
+		"deposit": map.deposit,
 		"growth_tick": map.growth_tick,
 		"owner": map.owner,
 		"starts": map.starts,
@@ -278,6 +324,7 @@ static func from_dict(game_data: GameData, source: Dictionary) -> GameSim:
 	world.object_kind = source["object_kind"]
 	world.object_data = source["object_data"]
 	world.object_ref = source["object_ref"]
+	world.deposit = source["deposit"]
 	world.growth_tick = source["growth_tick"]
 	world.owner = source["owner"]
 	world.starts = source["starts"]

@@ -1,47 +1,5 @@
-extends TransportCase
+extends EconomyCase
 ## Hauptquartier, Baustellen, Siedler und die Holz- und Steinbetriebe.
-
-
-## Ebene Karte mit Hauptquartier am Startplatz.
-func _colony() -> GameSim:
-	var sim: GameSim = flat_sim(32)
-	sim.economy.place_headquarters(sim.map.starts[0], 0)
-	sim.rules.update()
-	return sim
-
-
-func _hq(sim: GameSim) -> Building:
-	return sim.buildings[sim.map.object_ref[sim.map.starts[0]]]
-
-
-func _hq_flag(sim: GameSim) -> int:
-	return sim.transport.houses.flag_of(_hq(sim))
-
-
-## Baustelle mit Straße zum Hauptquartier.
-func _site(sim: GameSim, type: StringName, offset: Vector2i) -> Building:
-	var start: Vector2i = Vector2i(sim.map.starts[0] % sim.map.grid.width, sim.map.starts[0] / sim.map.grid.width)
-	var node: int = sim.map.grid.index(start.x + offset.x, start.y + offset.y)
-	order(sim, K.PLACE_BUILDING, node, type)
-	var building: Building = sim.buildings[sim.map.object_ref[node]]
-	_road(sim, _hq_flag(sim), sim.transport.houses.flag_of(building), true)
-	return building
-
-
-## Läuft, bis die Bedingung gilt; prüft dabei laufend den ganzen Zustand.
-func _until(sim: GameSim, limit: int, condition: Callable, label: String) -> int:
-	for i: int in limit:
-		if condition.call():
-			return i
-		sim.step()
-		if i % 20 == 0:
-			_check_all(sim, "%s, Takt %d" % [label, sim.tick])
-	check(false, "%s: nicht innerhalb von %d Takten" % [label, limit])
-	return limit
-
-
-func _is_done(building: Building) -> bool:
-	return building.phase == Building.Phase.DONE
 
 
 func test_headquarters_holds_the_starting_goods() -> void:
@@ -100,7 +58,7 @@ func test_construction_uses_exactly_its_cost() -> void:
 			phases.append(site.phase)
 		return _is_done(site), "Lagerhaus")
 	check_eq(phases, [0, 1, 2] as Array[int], "Alle Bauphasen")
-	check_eq(site.built_in, PackedInt32Array([0, 4, 3, 0, 0, 0]), "Genau die Baukosten verbaut")
+	check_eq(site.built_in.slice(0, 3), PackedInt32Array([0, 4, 3]), "Genau die Baukosten verbaut")
 	check_eq(sim.transport.used[0], site.built_in, "Nichts anderes verbraucht")
 	check_eq(_hq(sim).stock[1], sim.data.start_wares[1] - 4, "Rest liegt im Lager")
 	_until(sim, 1500, func() -> bool: return site.crew != 0 and sim.economy.settlers[site.crew].task == Settler.Task.INSIDE, "Lagerarbeiter zieht ein")
@@ -135,7 +93,7 @@ func test_woodcutter_and_sawmill_supply_boards() -> void:
 	var felled: int = trees - sim.map.object_kind.count(WorldMap.Obj.TREE)
 	check(felled > 0, "Bäume gefällt")
 	check_eq(sim.transport.created[0][0], sim.data.start_wares[0] + felled, "Je Baum genau ein Stamm")
-	check_eq(sim.transport.lost[0], PackedInt32Array([0, 0, 0, 0, 0, 0]), "Nichts geht verloren")
+	check_eq(_sum(sim.transport.lost[0]), 0, "Nichts geht verloren")
 
 
 func test_forester_plants_and_trees_grow() -> void:
@@ -227,3 +185,18 @@ func test_saving_during_every_kind_of_work() -> void:
 		_check_all(sim, "Takt %d" % sim.tick)
 	for building: Building in sim.buildings.values():
 		check(_is_done(building), "%s steht" % building.type)
+
+
+## Abriss eines bewohnten Lagers: Die Bewohner ziehen ins nächste.
+func test_demolished_storehouse_sends_its_people_home() -> void:
+	var sim: GameSim = _colony()
+	var store: Building = _ready_house(sim, &"lagerhaus", Vector2i(6, 1))
+	sim.transport.sites_changed()
+	_hq(sim).settlers -= 5
+	store.settlers += 5
+	_hq(sim).animals -= 2
+	store.animals += 2
+	order(sim, K.DEMOLISH, store.node)
+	check_eq(people(sim, 0), sim.data.start_settlers, "Niemand verschwindet")
+	_until(sim, 3000, func() -> bool: return sim.economy.settlers.size() == 1, "Alle sind im Hauptquartier")
+	check_eq(_hq(sim).animals, sim.data.start_pack_animals, "Auch die Lasttiere")

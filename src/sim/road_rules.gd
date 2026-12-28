@@ -71,10 +71,28 @@ func find_path(from: int, to: int, player: int) -> PackedInt32Array:
 
 
 ## Fußweg querfeldein: Nur Gebäude, Wasser und Steilhänge versperren ihn.
-func find_walk(from: int, to: int) -> PackedInt32Array:
+## reach begrenzt die Suche auf Ziele in der Nähe; so kostet ein unerreichbares wenig.
+func find_walk(from: int, to: int, reach: int = 0) -> PackedInt32Array:
 	if from == to:
 		return PackedInt32Array([from])
-	return _search(from, to, _is_open, WALK_SEARCH_LIMIT)
+	return _search(from, to, _is_open, WALK_SEARCH_LIMIT if reach == 0 else 6 * reach * (reach + 1))
+
+
+## Alle Knoten im Umkreis, die von hier aus zu Fuß erreichbar sind, ohne den
+## Umkreis zu verlassen.
+func walkable_area(from: int, radius: int) -> Dictionary[int, bool]:
+	var area: Dictionary[int, bool] = {from: true}
+	var queue: PackedInt32Array = PackedInt32Array([from])
+	var at: int = 0
+	while at < queue.size():
+		var node: int = queue[at]
+		at += 1
+		for dir: int in HexGrid.DIR_COUNT:
+			var next: int = grid.neighbor(node, dir)
+			if next != HexGrid.NONE and not area.has(next) and grid.distance(from, next) <= radius and _is_open(next) and _edge_ok(node, dir):
+				area[next] = true
+				queue.append(next)
+	return area
 
 
 func _search(from: int, to: int, passable: Callable, limit: int) -> PackedInt32Array:
@@ -129,6 +147,11 @@ func _direction(from: int, to: int) -> int:
 
 
 ## Eine Kante ist begehbar, wenn wenigstens ein Dreieck daneben es ist.
+## Ist die Kante zu Fuß begehbar? Der Nachbar muss auf der Karte liegen.
+func can_step(node: int, dir: int) -> bool:
+	return _edge_ok(node, dir)
+
+
 func _edge_ok(node: int, dir: int) -> bool:
 	var next: int = grid.neighbor(node, dir)
 	if absi(map.heights[next] - map.heights[node]) > data.road_max_step:

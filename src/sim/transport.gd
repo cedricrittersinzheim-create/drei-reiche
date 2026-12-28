@@ -54,6 +54,7 @@ func _init(road_rules: RoadRules, players: int) -> void:
 		for type: int in data.wares.size():
 			order.append(type)
 		ranks.append(order)
+		houses.settings.append(PlayerSettings.new(data))
 		created.append(_zeros())
 		delivered.append(_zeros())
 		used.append(_zeros())
@@ -291,23 +292,39 @@ func place_ware(type: int, flag: RoadFlag, for_house: int, tick: int) -> void:
 		_aim(ware, _find_target(flag.node, flag.player, type), tick)
 
 
-## Nächster erreichbarer Empfänger: zuerst Gebäude mit Bedarf, dann Lager und
-## Testabnehmer. x = Flagge, y = Gebäude; bei Gleichstand die kleinere Flagge.
+## Bester erreichbarer Empfänger: zuerst Gebäude mit Bedarf, dann Lager und
+## Testabnehmer. Werkzeug geht zum Hauptquartier, wo neue Siedler ankommen.
+## x = Flagge, y = Gebäude; bei Gleichstand die nähere, dann die kleinere Flagge.
 func _find_target(from: int, player: int, type: int) -> Vector2i:
 	var needy: Array[Vector2i] = []
+	var least: int = 0
 	var stores: Array[Vector2i] = []
+	var main_store: Array[Vector2i] = []
 	for building: Building in houses.all.values():
 		if building.player != player:
 			continue
+		var place: Vector2i = Vector2i(houses.flag_of(building), building.id)
 		if houses.missing(building, type) > 0:
-			needy.append(Vector2i(houses.flag_of(building), building.id))
+			if network.ticks_between(from, place.x) < 0:
+				continue
+			var urgency: int = houses.urgency(building, type)
+			if needy.is_empty() or urgency < least:
+				needy.clear()
+				least = urgency
+			if urgency == least:
+				needy.append(place)
 		elif houses.is_storage(building):
-			stores.append(Vector2i(houses.flag_of(building), building.id))
+			stores.append(place)
+			if data.wares[type].is_tool and houses.def_of(building).headquarters:
+				main_store.append(place)
 	for sink: int in _sinks:
 		if _sinks[sink] == player:
 			stores.append(Vector2i(sink, 0))
-	var best: Vector2i = _nearest(from, needy)
-	return best if best.x != Ware.NOWHERE else _nearest(from, stores)
+	for places: Array[Vector2i] in [needy, main_store] as Array[Array]:
+		var best: Vector2i = _nearest(from, places)
+		if best.x != Ware.NOWHERE:
+			return best
+	return _nearest(from, stores)
 
 
 func _nearest(from: int, places: Array[Vector2i]) -> Vector2i:
@@ -698,7 +715,11 @@ func to_dict() -> Dictionary:
 	var house_list: Array[Array] = []
 	for building: Building in houses.all.values():
 		house_list.append(building.to_array())
+	var setting_list: Array[Array] = []
+	for setting: PlayerSettings in houses.settings:
+		setting_list.append(setting.to_array())
 	return {
+		"settings": setting_list,
 		"houses": house_list,
 		"routes_changed": _routes_changed,
 		"used": used,
@@ -725,6 +746,8 @@ static func from_dict(road_rules: RoadRules, source: Dictionary) -> Transport:
 	transport.lost.assign(source["lost"])
 	transport.used.assign(source["used"])
 	transport._routes_changed = source["routes_changed"]
+	for entry: Array in source["settings"]:
+		transport.houses.settings.append(PlayerSettings.from_array(transport.data, entry))
 	for entry: Array in source["houses"]:
 		var building: Building = Building.from_array(entry)
 		transport.houses.all[building.id] = building

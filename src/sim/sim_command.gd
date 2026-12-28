@@ -4,16 +4,18 @@ extends RefCounted
 ## Spieler und KI verwenden dieselben Befehle.
 
 enum Kind { PLACE_FLAG, PLACE_BUILDING, DEMOLISH, DEV_ADD_SCOUT, DEV_REMOVE_SCOUTS,
-	BUILD_ROAD, SET_TRANSPORT_RANK, DEV_SET_SOURCE, DEV_SET_SINK, DEV_CLEAR_DEPOT }
+	BUILD_ROAD, SET_TRANSPORT_RANK, DEV_SET_SOURCE, DEV_SET_SINK, DEV_CLEAR_DEPOT,
+	SEND_GEOLOGIST, SET_STOCK_LIMIT, SET_TOOL_TARGET, SET_SHARE }
 
 var kind: int
 var player: int
 var node: int
-## Kennung eines Gebäudes oder einer Ware, je nach Befehl.
+## Kennung eines Gebäudes oder einer Ware, je nach Befehl. SET_SHARE: "ware:gebäude".
 var building: StringName
 ## BUILD_ROAD: alle Knoten von der ersten bis zur letzten Flagge.
 var path: PackedInt32Array = PackedInt32Array()
 ## BUILD_ROAD: 1 = Flaggen entlang der Straße. SET_TRANSPORT_RANK: neuer Rang, 0 = zuerst.
+## SET_STOCK_LIMIT: Obergrenze, -1 = keine. SET_TOOL_TARGET, SET_SHARE: gewünschter Wert.
 var value: int = 0
 
 
@@ -36,6 +38,12 @@ static func road(by_player: int, along: PackedInt32Array, with_flags: bool = fal
 static func transport_rank(by_player: int, ware: StringName, rank: int) -> SimCommand:
 	var command: SimCommand = create(Kind.SET_TRANSPORT_RANK, by_player, 0, ware)
 	command.value = rank
+	return command
+
+
+static func setting(command_kind: int, by_player: int, id: StringName, new_value: int) -> SimCommand:
+	var command: SimCommand = create(command_kind, by_player, 0, id)
+	command.value = new_value
 	return command
 
 
