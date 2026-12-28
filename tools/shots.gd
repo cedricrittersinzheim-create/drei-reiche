@@ -1,0 +1,113 @@
+extends SceneTree
+## Startet das echte Spiel, bedient es über Eingabeereignisse und legt Bilder ab.
+## Aufruf: godot --path . -s tools/shots.gd -- Zielordner [Szene ...]
+## Szenen: menue uebersicht baumodus vorschau nebel nah
+
+var _main: Main
+var _folder: String
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	var arguments: PackedStringArray = OS.get_cmdline_user_args()
+	_folder = arguments[0]
+	var scenes: PackedStringArray = arguments.slice(1)
+	if scenes.is_empty():
+		scenes = ["menue", "uebersicht", "baumodus", "vorschau", "nebel", "nah"]
+	_main = (load("res://src/app/main.tscn") as PackedScene).instantiate()
+	root.add_child(_main)
+	await _frames(3)
+	for scene: String in scenes:
+		await _scene(scene)
+		await _frames(4)
+		await RenderingServer.frame_post_draw
+		var image: Image = root.get_texture().get_image()
+		image.save_jpg("%s/%s.jpg" % [_folder, scene], 0.9)
+		print("%s.jpg %s, %d Zeichenaufrufe, %d Tsd. Dreiecke" % [scene, image.get_size(),
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000])
+	quit()
+
+
+func _scene(scene: String) -> void:
+	if scene == "menue":
+		_main.show_menu()
+		return
+	_main.start_new_game(2024, 96, 2)
+	_main.view.camera_rig.edge_scrolling = false
+	var rig: CameraRig = _main.view.camera_rig
+	match scene:
+		"uebersicht":
+			_main.view.set_reveal_all(true)
+			rig.distance = 80.0
+			rig.target += Vector3(14.0, 0.0, 8.0)
+		"baumodus":
+			_press(KEY_SPACE)
+			rig.distance = 34.0
+		"vorschau":
+			_press(KEY_SPACE)
+			rig.distance = 24.0
+			_build(&"bauernhof", 3)
+			_build(&"holzfaeller", 6)
+			_build(&"saegewerk", 9)
+			await _frames(6)
+			_main.view.select_tool(GameView.Tool.BUILDING, &"militaer_4")
+			rig.snap()
+			var spot: int = _find(BuildRules.BuildClass.LARGE, 0)
+			_move_mouse(rig.camera.unproject_position(_main.view.space.node_position(spot)))
+		"nebel":
+			var start: int = _main.view.sim.map.starts[0]
+			_main.view.give_order(SimCommand.Kind.DEV_ADD_SCOUT, start + 14)
+			await _frames(8)
+			_main.view.give_order(SimCommand.Kind.DEV_REMOVE_SCOUTS, 0)
+			rig.distance = 60.0
+		"nah":
+			rig.distance = 13.0
+			rig.target += Vector3(9.0, 0.0, -4.0)
+			rig.yaw = 0.5
+	rig.snap()
+	await _frames(5)
+	for i: int in 30:
+		_main.view.textures.animate(0.1)
+
+
+func _build(id: StringName, skip: int) -> void:
+	var spot: int = _find(_main.data.buildings[id].size, skip)
+	_main.view.give_order(SimCommand.Kind.PLACE_BUILDING, spot, id)
+	_main.view.sim.step()
+
+
+## Bauplatz nahe dem Start; skip überspringt die ersten Treffer.
+func _find(size: int, skip: int) -> int:
+	var sim: GameSim = _main.view.sim
+	for radius: int in 8:
+		for node: int in sim.map.grid.ring(sim.map.starts[0], radius):
+			if BuildRules.class_allows(sim.rules.classes[node], size):
+				if skip == 0:
+					return node
+				skip -= 1
+	return sim.map.starts[0]
+
+
+func _press(key: Key) -> void:
+	for pressed: bool in [true, false]:
+		var event: InputEventKey = InputEventKey.new()
+		event.physical_keycode = key
+		event.pressed = pressed
+		root.push_input(event)
+
+
+func _move_mouse(point: Vector2) -> void:
+	Input.warp_mouse(root.get_screen_transform() * point)
+	var event: InputEventMouseMotion = InputEventMouseMotion.new()
+	event.position = root.get_screen_transform() * point
+	event.global_position = event.position
+	root.push_input(event)
+
+
+func _frames(count: int) -> void:
+	for i: int in count:
+		await process_frame

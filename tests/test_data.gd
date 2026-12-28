@@ -1,0 +1,52 @@
+extends TestCase
+
+
+func _load(path: String) -> Dictionary:
+	return JSON.parse_string(FileAccess.get_file_as_string(path))
+
+
+func _parse(terrain: Dictionary, rules: Dictionary, buildings: Dictionary) -> GameData:
+	return GameData.from_dictionaries(terrain, rules, buildings)
+
+
+func test_shipped_data_is_valid() -> void:
+	var data: GameData = GameData.load_default()
+	check_eq(data.errors, PackedStringArray(), "Fehlerliste")
+	check_eq(data.buildings.size(), 29, "Anzahl Gebäude")
+	check_eq(data.terrains.size(), WorldMap.TERRAIN_COUNT, "Anzahl Untergründe")
+
+
+func test_broken_data_is_rejected_with_reason() -> void:
+	var terrain: Dictionary = _load("res://data/terrain.json")
+	var rules: Dictionary = _load("res://data/rules.json")
+	var buildings: Dictionary = _load("res://data/buildings.json")
+
+	var bad_size: Dictionary = buildings.duplicate(true)
+	bad_size["buildings"][0]["size"] = "riesig"
+	check(not _parse(terrain, rules, bad_size).is_valid(), "Unbekannte Größe")
+
+	var twice: Dictionary = buildings.duplicate(true)
+	twice["buildings"].append(twice["buildings"][0])
+	check(not _parse(terrain, rules, twice).is_valid(), "Doppelte Kennung")
+
+	var free: Dictionary = buildings.duplicate(true)
+	free["buildings"][0]["cost"] = {"bretter": 0, "steine": 0}
+	check(not _parse(terrain, rules, free).is_valid(), "Leere Baukosten")
+
+	var fraction: Dictionary = rules.duplicate(true)
+	fraction["ticks_per_second"] = 20.5
+	check(not _parse(terrain, fraction, buildings).is_valid(), "Kommazahl als Takt")
+
+	var loose: Dictionary = rules.duplicate(true)
+	loose["slope"]["large"]["direct"] = 9
+	check(not _parse(terrain, loose, buildings).is_valid(), "Groß lockerer als mittel")
+
+	var missing: Dictionary = rules.duplicate(true)
+	missing.erase("harbor")
+	var result: GameData = _parse(terrain, missing, buildings)
+	check(not result.is_valid(), "Fehlender Abschnitt")
+	check("\n".join(result.errors).contains("rules.harbor"), "Fehlertext nennt die Stelle")
+
+	var swapped: Dictionary = terrain.duplicate(true)
+	swapped["terrains"].reverse()
+	check(not _parse(swapped, rules, buildings).is_valid(), "Falsche Reihenfolge der Untergründe")

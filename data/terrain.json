@@ -1,0 +1,11 @@
+{
+  "terrains": [
+    {"id": "wiese",  "name": "Wiese",  "walkable": true,  "use": "building"},
+    {"id": "wald",   "name": "Wald",   "walkable": true,  "use": "building"},
+    {"id": "berg",   "name": "Berg",   "walkable": true,  "use": "mine"},
+    {"id": "sand",   "name": "Sand",   "walkable": true,  "use": "flag"},
+    {"id": "sumpf",  "name": "Sumpf",  "walkable": false, "use": "none"},
+    {"id": "wasser", "name": "Wasser", "walkable": false, "use": "none"},
+    {"id": "schnee", "name": "Schnee", "walkable": false, "use": "none"}
+  ]
+}

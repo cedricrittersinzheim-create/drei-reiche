@@ -1,0 +1,42 @@
+; Engine configuration file.
+config_version=5
+
+[application]
+
+config/name="Drei Reiche"
+config/description="Aufbauspiel mit einzelnen Waren, echten Wegen und drei Völkern."
+config/version="0.1.0"
+run/main_scene="res://src/app/main.tscn"
+config/features=PackedStringArray("4.7", "Forward Plus")
+config/icon="res://assets/icons/app_icon.svg"
+run/max_fps=0
+boot_splash/bg_color=Color(0.09, 0.075, 0.07, 1)
+boot_splash/show_image=false
+
+[debug]
+
+gdscript/warnings/untyped_declaration=2
+gdscript/warnings/unsafe_cast=0
+gdscript/warnings/integer_division=0
+gdscript/warnings/unused_variable=2
+gdscript/warnings/unused_parameter=1
+gdscript/warnings/shadowed_variable=1
+
+[display]
+
+window/size/viewport_width=1600
+window/size/viewport_height=900
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[internationalization]
+
+locale/fallback="de"
+
+[rendering]
+
+renderer/rendering_method="forward_plus"
+lights_and_shadows/directional_shadow/size=4096
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=2
+anti_aliasing/quality/msaa_3d=2
+environment/defaults/default_clear_color=Color(0.055, 0.05, 0.065, 1)

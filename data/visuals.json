@@ -1,0 +1,7 @@
+{
+  "terrain_colors": {
+    "wiese": "7a9446", "wald": "56693a", "berg": "8f8478", "sand": "d6bd88",
+    "sumpf": "5d6a3f", "wasser": "4a90a4", "schnee": "eef1f2"
+  },
+  "player_colors": ["c8452f", "2f6fb8", "d9a52b", "6b3f8f"]
+}

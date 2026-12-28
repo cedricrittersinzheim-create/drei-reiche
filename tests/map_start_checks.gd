@@ -1,0 +1,44 @@
+class_name MapStartChecks
+extends TestCase
+## Gemeinsame Prüfung der Startplätze; auf mehrere Testdateien verteilt,
+## damit sie parallel laufen.
+
+
+func _count_near(sim: GameSim, start: int, radius: int, kind: int) -> int:
+	var found: int = 0
+	for node: int in sim.map.grid.nodes_in_radius(start, radius):
+		if sim.map.object_kind[node] == kind:
+			found += 1
+	return found
+
+
+## Jeder Startplatz muss auf jeder Karte brauchbar sein.
+func check_starts(size: int, player_counts: Array[int]) -> void:
+	var data: GameData = GameData.load_default()
+	for players: int in player_counts:
+		for seed_value: int in 4:
+			var sim: GameSim = GameSim.new_game(data, seed_value * 31 + 5, size, players)
+			check_eq(sim.map.starts.size(), players, "Anzahl Startplätze")
+			for player: int in players:
+				var label: String = "Karte %d/%d/%d Spieler %d" % [size, players, seed_value, player]
+				var start: int = sim.map.starts[player]
+				check(sim.rules.classes[start] >= BuildRules.BuildClass.LARGE, label + ": Startplatz groß")
+				var large: int = 0
+				var buildable: int = 0
+				for node: int in sim.map.grid.nodes_in_radius(start, data.start_territory_radius):
+					if BuildRules.class_allows(sim.rules.classes[node], BuildRules.BuildClass.LARGE):
+						large += 1
+					if BuildRules.class_allows(sim.rules.classes[node], BuildRules.BuildClass.SMALL):
+						buildable += 1
+				check(large >= 25, "%s: nur %d große Plätze" % [label, large])
+				check(buildable >= 90, "%s: nur %d Bauplätze" % [label, buildable])
+				check(_count_near(sim, start, 12, WorldMap.Obj.TREE) >= 10, label + ": Bäume")
+				check(_count_near(sim, start, 12, WorldMap.Obj.ROCK) >= 4, label + ": Felsen")
+				var rock_nodes: int = 0
+				for node: int in sim.map.grid.nodes_in_radius(start, 27):
+					var pure: bool = not sim.map.grid.is_edge(node)
+					for triangle: int in sim.map.grid.triangles_around(node):
+						pure = pure and sim.map.terrain[triangle] == WorldMap.Terrain.MOUNTAIN
+					if pure:
+						rock_nodes += 1
+				check(rock_nodes >= 40, "%s: nur %d Bergknoten" % [label, rock_nodes])

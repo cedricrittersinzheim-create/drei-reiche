@@ -1,0 +1,240 @@
+class_name AssetLibrary
+extends RefCounted
+## Liefert Meshes zu logischen Kennungen. Liegt unter assets/models eine Datei
+## gleichen Namens (.res, .tres, .glb oder .tscn), ersetzt sie den
+## prozeduralen Platzhalter, ohne dass Simulation oder Ansicht sich ändern.
+
+const FOLDER: String = "res://assets/models/"
+const WOOD: Color = Color(0.36, 0.23, 0.13, 0.0)
+const WOOD_LIGHT: Color = Color(0.62, 0.44, 0.25, 0.0)
+const STONE: Color = Color(0.56, 0.53, 0.48, 0.0)
+const PLASTER: Color = Color(0.86, 0.78, 0.62, 0.0)
+const ROOF: Color = Color(0.63, 0.27, 0.16, 0.0)
+const THATCH: Color = Color(0.70, 0.55, 0.28, 0.0)
+
+var _cache: Dictionary[String, Mesh] = {}
+
+
+func mesh(key: String) -> Mesh:
+	if not _cache.has(key):
+		var replacement: Mesh = _load_file(key)
+		_cache[key] = replacement if replacement != null else _placeholder(key)
+	return _cache[key]
+
+
+func _load_file(key: String) -> Mesh:
+	for extension: String in ["res", "tres", "glb", "tscn"]:
+		var path: String = FOLDER + key + "." + extension
+		if not ResourceLoader.exists(path):
+			continue
+		var resource: Resource = load(path)
+		if resource is Mesh:
+			return resource
+		if resource is PackedScene:
+			var scene: Node = (resource as PackedScene).instantiate()
+			var found: Array[Node] = scene.find_children("*", "MeshInstance3D", true, false)
+			if scene is MeshInstance3D:
+				found.push_front(scene)
+			var result: Mesh = (found[0] as MeshInstance3D).mesh if not found.is_empty() else null
+			scene.free()
+			return result
+	return null
+
+
+func _placeholder(key: String) -> Mesh:
+	var builder: MeshBuilder = MeshBuilder.new()
+	var far: bool = key.ends_with("_far")
+	match key.trim_suffix("_far"):
+		"tree_0":
+			_fir(builder, far)
+		"tree_1":
+			_leaf_tree(builder, far, 5, 0.95, Color(0.27, 0.40, 0.16), Color(0.52, 0.66, 0.28), WOOD)
+		"tree_2":
+			_leaf_tree(builder, far, 3, 0.72, Color(0.42, 0.52, 0.22), Color(0.73, 0.78, 0.38), Color(0.82, 0.80, 0.74, 0.0))
+		"tree_3":
+			_leaf_tree(builder, far, 4, 0.85, Color(0.62, 0.34, 0.13), Color(0.92, 0.62, 0.24), WOOD)
+		"rock_0":
+			_rocks(builder, 1)
+		"rock_1":
+			_rocks(builder, 2)
+		"rock_2":
+			_rocks(builder, 3)
+		"grass":
+			_grass(builder)
+		"flowers":
+			_flowers(builder)
+		"reed":
+			_reed(builder)
+		"flag":
+			_flag(builder)
+		"border":
+			_border_stone(builder)
+		"site_2":
+			_site(builder, 0.72)
+		"site_3":
+			_site(builder, 1.05)
+		"site_4", "site_6":
+			_site(builder, 1.55)
+		"site_5":
+			_site(builder, 0.80)
+		"ghost_2":
+			_house(builder, Vector3(1.25, 0.75, 1.05), 0.70, THATCH, false)
+		"ghost_3":
+			_house(builder, Vector3(1.9, 1.05, 1.45), 0.95, ROOF, false)
+		"ghost_4":
+			_house(builder, Vector3(2.5, 1.35, 1.8), 1.15, ROOF, true)
+		"ghost_5":
+			_mine(builder)
+		"ghost_6":
+			_harbor(builder)
+		_:
+			push_error("Unbekannte Modellkennung: " + key)
+	return builder.build()
+
+
+static func _bend(color: Color, amount: float) -> Color:
+	return Color(color.r, color.g, color.b, amount)
+
+
+func _fir(b: MeshBuilder, far: bool) -> void:
+	b.cone(Vector3.ZERO, 0.7, 0.13, 0.09, 5, WOOD, WOOD)
+	var layers: int = 2 if far else 4
+	var sides: int = 6 if far else 11
+	for i: int in layers:
+		var t: float = float(i) / layers
+		var low: Color = _bend(Color(0.16, 0.29, 0.19).lerp(Color(0.21, 0.37, 0.22), t), 0.15 + t * 0.5)
+		var high: Color = _bend(Color(0.28, 0.46, 0.27).lerp(Color(0.42, 0.58, 0.32), t), 0.4 + t * 0.6)
+		b.cone(Vector3(0.0, 0.42 + t * 2.0, 0.0), 1.15 - t * 0.25 + (0.7 if far else 0.0), 0.88 * (1.0 - t * 0.72), 0.0, sides, low, high)
+
+
+func _leaf_tree(b: MeshBuilder, far: bool, clumps: int, size: float, low: Color, high: Color, bark: Color) -> void:
+	b.cone(Vector3(0.0, -0.05, 0.0), 1.25, 0.14 * size, 0.08, 5 if far else 7, bark, bark)
+	low = _bend(low, 0.35)
+	high = _bend(high, 0.9)
+	if far:
+		b.blob(Vector3(0.0, 1.75, 0.0), Vector3(0.85, 0.85, 0.85) * size, 1, 0.35, 5, low, high, false)
+		return
+	b.blob(Vector3(0.0, 1.95, 0.0), Vector3(0.74, 0.72, 0.74) * size, 1, 0.28, 9, low, high, false)
+	for i: int in clumps:
+		var angle: float = TAU * i / clumps + 0.4
+		var center: Vector3 = Vector3(cos(angle) * 0.50, 1.38 + 0.16 * (i % 3), sin(angle) * 0.50)
+		b.blob(center * Vector3(size, 1.0, size), Vector3(0.52, 0.44, 0.52) * size, 1, 0.3, 20 + i, low, high, false)
+
+
+func _rocks(b: MeshBuilder, count: int) -> void:
+	var low: Color = Color(0.50, 0.47, 0.45, 0.0)
+	var high: Color = Color(0.83, 0.79, 0.72, 0.0)
+	b.blob(Vector3(0.0, 0.28, 0.0), Vector3(0.66, 0.60, 0.55), 1, 0.34, 40 + count, low, high, true)
+	for i: int in count:
+		var angle: float = 2.1 * i + count
+		b.blob(Vector3(cos(angle) * 0.62, 0.12, sin(angle) * 0.52), Vector3(0.34, 0.30, 0.30), 1, 0.4, 60 + i * 7 + count, low, high, true)
+
+
+func _grass(b: MeshBuilder) -> void:
+	for i: int in 7:
+		var angle: float = 2.4 * i
+		var root: Vector3 = Vector3(cos(angle), 0.0, sin(angle)) * 0.055 * i
+		var side: Vector3 = Vector3(-sin(angle), 0.0, cos(angle)) * 0.035
+		var tip: Vector3 = root * 1.7 + Vector3(0.0, 0.26 + 0.03 * (i % 4), 0.0)
+		_blade(b, root - side, root + side, tip, Color(0.33, 0.46, 0.16, 0.0), Color(0.60, 0.71, 0.27, 0.35))
+
+
+## Halm mit nach oben zeigenden Normalen, damit er wie die Wiese beleuchtet wird.
+func _blade(b: MeshBuilder, left: Vector3, right: Vector3, tip: Vector3, low: Color, high: Color) -> void:
+	for corners: Array in [[left, tip, right], [right, tip, left]]:
+		for corner: Vector3 in corners:
+			b.vertex(corner, Vector3.UP, high if corner == tip else low)
+
+
+func _flowers(b: MeshBuilder) -> void:
+	_grass(b)
+	var petals: PackedColorArray = PackedColorArray([Color(0.95, 0.80, 0.25), Color(0.92, 0.90, 0.85), Color(0.78, 0.34, 0.38)])
+	for i: int in 5:
+		var angle: float = 1.9 * i + 0.5
+		var place: Vector3 = Vector3(cos(angle) * 0.25, 0.27 + 0.03 * (i % 3), sin(angle) * 0.22)
+		b.blob(place, Vector3(0.045, 0.035, 0.045), 0, 0.0, i, _bend(petals[i % 3], 0.3), _bend(petals[i % 3], 0.3), false)
+
+
+func _reed(b: MeshBuilder) -> void:
+	for i: int in 8:
+		var angle: float = 2.4 * i
+		var root: Vector3 = Vector3(cos(angle), 0.0, sin(angle)) * 0.05 * i
+		var tip: Vector3 = root * 1.3 + Vector3(0.0, 0.62 + 0.09 * (i % 3), 0.0)
+		_blade(b, root - Vector3(0.03, 0.0, 0.0), root + Vector3(0.03, 0.0, 0.0), tip, Color(0.26, 0.33, 0.13, 0.0), Color(0.55, 0.56, 0.25, 0.7))
+		if i % 2 == 0:
+			b.box(tip - Vector3(0.0, 0.08, 0.0), Vector3(0.05, 0.17, 0.05), Color(0.33, 0.19, 0.09, 0.6))
+
+
+func _flag(b: MeshBuilder) -> void:
+	b.cone(Vector3(0.0, -0.05, 0.0), 0.14, 0.17, 0.10, 6, STONE, STONE)
+	b.cone(Vector3.ZERO, 1.35, 0.035, 0.028, 5, WOOD, WOOD_LIGHT)
+	b.team = true
+	var cloth: Color = Color(1.0, 1.0, 1.0)
+	var steps: int = 4
+	for i: int in steps:
+		var x0: float = 0.03 + 0.13 * i
+		var x1: float = x0 + 0.13
+		var z0: float = sin(i * 1.4) * 0.03
+		var z1: float = sin((i + 1) * 1.4) * 0.03
+		var near: Color = _bend(cloth * (0.92 + 0.08 * (i % 2)), 0.18 * i)
+		b.quad(Vector3(x0, 0.95, z0), Vector3(x0, 1.31, z0), Vector3(x1, 1.29, z1), Vector3(x1, 0.97, z1), near)
+		b.quad(Vector3(x1, 0.97, z1), Vector3(x1, 1.29, z1), Vector3(x0, 1.31, z0), Vector3(x0, 0.95, z0), near)
+	b.team = false
+
+
+func _border_stone(b: MeshBuilder) -> void:
+	b.cone(Vector3(0.0, -0.1, 0.0), 0.48, 0.13, 0.10, 6, STONE * Color(0.8, 0.8, 0.8, 0.0), STONE)
+	b.team = true
+	b.cone(Vector3(0.0, 0.38, 0.0), 0.13, 0.125, 0.06, 6, Color(1, 1, 1, 0), Color(1, 1, 1, 0))
+	b.team = false
+
+
+## Abgesteckter Bauplatz: Pflöcke, Schnur, aufgeschüttete Erde und Schild.
+func _site(b: MeshBuilder, half: float) -> void:
+	var earth: Color = Color(0.60, 0.46, 0.31, 0.0)
+	b.blob(Vector3(0.0, -0.06, 0.0), Vector3(half * 1.0, 0.13, half * 0.82), 2, 0.22, 3, earth * Color(0.8, 0.8, 0.8, 0.0), earth, false)
+	var corners: PackedVector3Array = PackedVector3Array([
+		Vector3(-half, 0.0, -half * 0.8), Vector3(half, 0.0, -half * 0.8),
+		Vector3(half, 0.0, half * 0.8), Vector3(-half, 0.0, half * 0.8)])
+	for i: int in 4:
+		var here: Vector3 = corners[i]
+		var there: Vector3 = corners[(i + 1) % 4]
+		b.cone(here - Vector3(0.0, 0.25, 0.0), 0.75, 0.05, 0.035, 5, WOOD, WOOD_LIGHT)
+		var middle: Vector3 = (here + there) * 0.5 + Vector3(0.0, 0.38, 0.0)
+		var span: Vector3 = there - here
+		b.box(middle, Vector3(maxf(absf(span.x), 0.025), 0.025, maxf(absf(span.z), 0.025)), Color(0.88, 0.80, 0.60, 0.0))
+	b.box(Vector3(half * 0.55, 0.30, half * 0.55), Vector3(0.05, 0.6, 0.05), WOOD)
+	b.team = true
+	b.box(Vector3(half * 0.55, 0.62, half * 0.58), Vector3(0.42, 0.26, 0.04), Color(1, 1, 1, 0))
+	b.team = false
+
+
+func _house(b: MeshBuilder, size: Vector3, roof_height: float, roof_color: Color, tower: bool) -> void:
+	b.box(Vector3(0.0, 0.0, 0.0), Vector3(size.x + 0.14, 0.42, size.z + 0.14), STONE)
+	b.box(Vector3(0.0, size.y * 0.5 + 0.2, 0.0), size, PLASTER)
+	for x: float in [-0.5, 0.0, 0.5]:
+		b.box(Vector3(x * size.x, size.y * 0.5 + 0.2, size.z * 0.5), Vector3(0.09, size.y, 0.07), WOOD)
+	b.roof(Vector3(0.0, size.y + 0.2, 0.0), Vector3(size.x + 0.36, roof_height, size.z + 0.42), roof_color, PLASTER * Color(0.85, 0.82, 0.78, 0.0))
+	b.box(Vector3(size.x * 0.25, 0.5, size.z * 0.5 + 0.02), Vector3(0.34, 0.64, 0.08), WOOD)
+	b.box(Vector3(-size.x * 0.25, size.y * 0.62 + 0.2, size.z * 0.5 + 0.02), Vector3(0.26, 0.26, 0.06), Color(0.24, 0.30, 0.36, 0.0))
+	b.box(Vector3(-size.x * 0.28, size.y + roof_height * 0.85, -size.z * 0.18), Vector3(0.24, 0.62, 0.24), STONE)
+	if tower:
+		b.box(Vector3(-size.x * 0.5, 1.25, 0.2), Vector3(0.95, 2.5, 0.95), STONE)
+		b.cone(Vector3(-size.x * 0.5, 2.5, 0.2), 0.95, 0.82, 0.0, 8, roof_color, roof_color)
+
+
+func _mine(b: MeshBuilder) -> void:
+	b.blob(Vector3(0.0, 0.25, -0.35), Vector3(1.0, 0.95, 0.75), 1, 0.25, 71, Color(0.38, 0.35, 0.33, 0.0), Color(0.68, 0.63, 0.57, 0.0), true)
+	for x: float in [-0.38, 0.38]:
+		b.box(Vector3(x, 0.45, 0.5), Vector3(0.14, 0.95, 0.14), WOOD)
+	b.box(Vector3(0.0, 0.95, 0.5), Vector3(1.05, 0.15, 0.2), WOOD_LIGHT)
+	b.box(Vector3(0.0, 0.42, 0.44), Vector3(0.62, 0.86, 0.06), Color(0.07, 0.06, 0.06, 0.0))
+	b.roof(Vector3(0.0, 1.03, 0.42), Vector3(1.3, 0.35, 0.75), WOOD_LIGHT, WOOD)
+
+
+func _harbor(b: MeshBuilder) -> void:
+	_house(b, Vector3(2.3, 1.15, 1.5), 1.0, ROOF, false)
+	b.box(Vector3(-1.45, 1.35, 0.55), Vector3(0.14, 2.7, 0.14), WOOD)
+	b.box(Vector3(-1.45, 2.6, 1.05), Vector3(0.12, 0.12, 1.5), WOOD_LIGHT)
+	b.box(Vector3(-1.45, 2.05, 1.7), Vector3(0.03, 1.05, 0.03), Color(0.85, 0.78, 0.6, 0.0))
+	b.box(Vector3(-1.45, 1.45, 1.7), Vector3(0.34, 0.28, 0.34), WOOD_LIGHT)

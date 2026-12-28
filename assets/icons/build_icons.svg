@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="768" height="128" viewBox="0 0 768 128">
+<g stroke="#2a1d12" stroke-width="6" stroke-linejoin="round" stroke-linecap="round">
+<!-- Flagge -->
+<g><path d="M52 104 V26" fill="none" stroke-width="13"/><path d="M52 104 V26" fill="none" stroke="#e9d9b4" stroke-width="5"/><path d="M55 28 L94 41 L55 56 Z" fill="#f0c541"/></g>
+<!-- Klein: Hütte -->
+<g transform="translate(128 0)"><path d="M42 98 V68 H86 V98 Z" fill="#f3e6c6"/><path d="M34 70 L64 42 L94 70 Z" fill="#8fbf4d"/><path d="M58 98 V80 H70 V98 Z" fill="#6b4526" stroke-width="4"/></g>
+<!-- Mittel: Haus -->
+<g transform="translate(256 0)"><path d="M32 102 V62 H96 V102 Z" fill="#f3e6c6"/><path d="M22 64 L64 28 L106 64 Z" fill="#f0a63a"/><path d="M42 102 V80 H57 V102 Z" fill="#6b4526" stroke-width="4"/><path d="M70 74 H84 V88 H70 Z" fill="#7fb4c9" stroke-width="4"/></g>
+<!-- Groß: Haus mit Turm -->
+<g transform="translate(384 0)"><path d="M44 106 V62 H112 V106 Z" fill="#f3e6c6"/><path d="M38 64 L78 34 L118 64 Z" fill="#d9573a"/><path d="M12 106 V42 H46 V106 Z" fill="#ddd0b2"/><path d="M6 44 L29 12 L52 44 Z" fill="#d9573a"/><path d="M66 106 V82 H84 V106 Z" fill="#6b4526" stroke-width="4"/><path d="M23 58 H35 V72 H23 Z" fill="#7fb4c9" stroke-width="4"/></g>
+<!-- Bergwerk: Spitzhacke auf Stollen -->
+<g transform="translate(512 0)"><path d="M16 104 L46 44 L64 60 L82 34 L112 104 Z" fill="#a79c90"/><path d="M46 104 V80 Q64 62 82 80 V104 Z" fill="#33271e"/><path d="M42 40 Q66 14 92 34" fill="none" stroke-width="14"/><path d="M42 40 Q66 14 92 34" fill="none" stroke="#e8edf0" stroke-width="6"/><path d="M66 26 L76 66" fill="none" stroke-width="12"/><path d="M66 26 L76 66" fill="none" stroke="#b07a42" stroke-width="5"/></g>
+<!-- Hafen: Anker -->
+<g transform="translate(640 0)"><circle cx="64" cy="64" r="50" fill="#3f8fb5"/><g fill="none"><path d="M64 42 V94 M46 54 H82 M34 72 Q38 96 64 96 Q90 96 94 72" stroke-width="15"/><circle cx="64" cy="32" r="9" stroke-width="13"/><path d="M64 42 V94 M46 54 H82 M34 72 Q38 96 64 96 Q90 96 94 72" stroke="#fbf3df" stroke-width="7"/><circle cx="64" cy="32" r="9" stroke="#fbf3df" stroke-width="5"/></g></g>
+</g></svg>

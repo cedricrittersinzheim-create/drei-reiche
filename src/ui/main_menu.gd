@@ -1,0 +1,94 @@
+class_name MainMenu
+extends CanvasLayer
+## Hauptmenü: neue Partie einstellen, Spielstand laden, beenden.
+
+signal new_game_requested(seed_value: int, size: int, players: int)
+signal load_requested(slot: String)
+
+var _seed: LineEdit
+var _size: OptionButton
+var _players: OptionButton
+var _status: Label
+var _data: GameData
+
+
+func setup(data: GameData) -> void:
+	_data = data
+	var background: ColorRect = ColorRect.new()
+	background.color = Color("1d1712")
+	background.set_anchors_preset(Control.PRESET_FULL_RECT)
+	background.theme = UiTheme.create()
+	add_child(background)
+	var center: CenterContainer = CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	background.add_child(center)
+	var panel: PanelContainer = PanelContainer.new()
+	center.add_child(panel)
+	var column: VBoxContainer = VBoxContainer.new()
+	column.custom_minimum_size.x = 440.0
+	column.add_theme_constant_override("separation", 12)
+	panel.add_child(column)
+	var icon: TextureRect = TextureRect.new()
+	icon.texture = preload("res://assets/icons/app_icon.svg")
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.custom_minimum_size.y = 110.0
+	column.add_child(icon)
+	var title: Label = UiTheme.label("Drei Reiche", 44, UiTheme.OCHRE)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(title)
+	_size = OptionButton.new()
+	for entry: GameData.MapSize in data.map_sizes:
+		_size.add_item(entry.name)
+	_size.select(mini(1, data.map_sizes.size() - 1))
+	column.add_child(_row("Kartengröße", _size))
+	_players = OptionButton.new()
+	for count: int in range(1, data.max_players + 1):
+		_players.add_item("%d" % count)
+	_players.select(mini(1, data.max_players - 1))
+	_players.tooltip_text = "Anzahl der Startgebiete auf der Karte. Gegner handeln noch nicht."
+	column.add_child(_row("Startgebiete", _players))
+	_seed = LineEdit.new()
+	_seed.placeholder_text = "leer = zufällig"
+	_seed.tooltip_text = "Zahl oder Wort. Gleicher Startwert ergibt dieselbe Karte."
+	column.add_child(_row("Startwert", _seed))
+	column.add_child(UiTheme.button("Neues Spiel", _start))
+	column.add_child(_load_button("Spielstand laden", SaveGame.QUICK_SLOT))
+	column.add_child(_load_button("Automatische Sicherung laden", SaveGame.AUTO_SLOT))
+	# Im Browser schließt man den Tab.
+	if not OS.has_feature("web"):
+		column.add_child(UiTheme.button("Beenden", func() -> void: get_tree().quit()))
+	_status = UiTheme.label("", 15, UiTheme.RED)
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	column.add_child(_status)
+
+
+func _load_button(text: String, slot: String) -> Button:
+	var button: Button = UiTheme.button(text, func() -> void: load_requested.emit(slot))
+	button.disabled = not SaveGame.exists(slot)
+	return button
+
+
+func show_status(text: String) -> void:
+	_status.text = text
+
+
+func _row(caption: String, control: Control) -> HBoxContainer:
+	var row: HBoxContainer = HBoxContainer.new()
+	var label: Label = UiTheme.label(caption)
+	label.custom_minimum_size.x = 150.0
+	row.add_child(label)
+	control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(control)
+	return row
+
+
+func _start() -> void:
+	var text: String = _seed.text.strip_edges()
+	# Der Zufall wählt nur den Startwert; ab dann ist alles festgelegt.
+	var value: int = randi() % 1000000
+	if text.is_valid_int():
+		value = absi(text.to_int()) & SimRng.MASK
+	elif not text.is_empty():
+		value = text.hash() & SimRng.MASK
+	new_game_requested.emit(value, _data.map_sizes[_size.selected].size, _players.selected + 1)

@@ -1,0 +1,240 @@
+class_name GameData
+extends RefCounted
+## Lädt und prüft alle Spieldaten. Fehler werden gesammelt und klar benannt,
+## damit das Spiel nie mit widersprüchlichen Regeln startet.
+
+const SIZES: PackedStringArray = ["small", "medium", "large", "mine", "harbor"]
+const SLOPE_KEYS: PackedStringArray = ["small", "medium", "large", "mine"]
+const USES: PackedStringArray = ["building", "mine", "flag", "none"]
+## Reihenfolge entspricht WorldMap.Terrain.
+const TERRAIN_IDS: PackedStringArray = ["wiese", "wald", "berg", "sand", "sumpf", "wasser", "schnee"]
+
+
+class BuildingDef:
+	extends RefCounted
+	var id: StringName
+	var name: String
+	var size: int  ## BuildRules.BuildClass
+	var cost: Dictionary[StringName, int] = {}
+	var description: String
+
+
+class TerrainDef:
+	extends RefCounted
+	var id: StringName
+	var name: String
+	var walkable: bool
+	var use: String
+
+
+class SlopeRule:
+	extends RefCounted
+	var direct: int
+	var ring2: int
+	var door_rise: int
+
+
+class MapSize:
+	extends RefCounted
+	var id: String
+	var name: String
+	var size: int
+
+
+var errors: PackedStringArray = PackedStringArray()
+var terrains: Array[TerrainDef] = []
+var buildings: Dictionary[StringName, BuildingDef] = {}
+## Reihenfolge der Datendatei, für Menüs.
+var building_order: Array[StringName] = []
+var slopes: Dictionary[String, SlopeRule] = {}
+var map_sizes: Array[MapSize] = []
+var ticks_per_second: int
+var max_height: int
+var sea_level: int
+var harbor_coast_radius: int
+var harbor_min_water: int
+var start_territory_radius: int
+var start_vision_radius: int
+var scout_vision_radius: int
+var tree_stages: int
+var tree_growth_min: int
+var tree_growth_max: int
+var tree_species: int
+var rock_max_amount: int
+var max_players: int
+
+
+static func load_default() -> GameData:
+	return from_dictionaries(
+		_read_json("res://data/terrain.json"),
+		_read_json("res://data/rules.json"),
+		_read_json("res://data/buildings.json"))
+
+
+static func from_dictionaries(terrain: Dictionary, rules: Dictionary, building_data: Dictionary) -> GameData:
+	var data: GameData = GameData.new()
+	data._parse_terrains(terrain)
+	data._parse_rules(rules)
+	data._parse_buildings(building_data)
+	return data
+
+
+func is_valid() -> bool:
+	return errors.is_empty()
+
+
+static func _read_json(path: String) -> Dictionary:
+	var parser: JSON = JSON.new()
+	var text: String = FileAccess.get_file_as_string(path)
+	if text.is_empty() or parser.parse(text) != OK or not parser.data is Dictionary:
+		return {"__error": "%s: Zeile %d: %s" % [path, parser.get_error_line(), parser.get_error_message()]}
+	return parser.data
+
+
+func _parse_terrains(source: Dictionary) -> void:
+	_check_file(source)
+	var list: Array = _array(source, "terrains", "terrain")
+	if list.size() != TERRAIN_IDS.size():
+		errors.append("terrain: Es müssen genau %d Untergründe definiert sein." % TERRAIN_IDS.size())
+		return
+	for i: int in list.size():
+		var entry: Dictionary = _entry(list[i], "terrain[%d]" % i)
+		var def: TerrainDef = TerrainDef.new()
+		def.id = StringName(_text(entry, "id", "terrain"))
+		def.name = _text(entry, "name", "terrain")
+		def.use = _text(entry, "use", "terrain")
+		if entry.get("walkable") is bool:
+			def.walkable = entry["walkable"]
+		else:
+			errors.append("terrain.%s: 'walkable' muss true oder false sein." % def.id)
+		if String(def.id) != TERRAIN_IDS[i]:
+			errors.append("terrain[%d]: '%s' erwartet, '%s' gefunden." % [i, TERRAIN_IDS[i], def.id])
+		if not USES.has(def.use):
+			errors.append("terrain.%s: Unbekannte Nutzung '%s'." % [def.id, def.use])
+		terrains.append(def)
+
+
+func _parse_rules(source: Dictionary) -> void:
+	_check_file(source)
+	ticks_per_second = _integer(source, "ticks_per_second", "rules", 1, 120)
+	max_height = _integer(source, "max_height", "rules", 10, 255)
+	sea_level = _integer(source, "sea_level", "rules", 1, 254)
+	if sea_level >= max_height:
+		errors.append("rules: 'sea_level' muss unter 'max_height' liegen.")
+	var slope_source: Dictionary = _entry(source.get("slope"), "rules.slope")
+	for key: String in SLOPE_KEYS:
+		var path: String = "rules.slope." + key
+		var entry: Dictionary = _entry(slope_source.get(key), path)
+		var rule: SlopeRule = SlopeRule.new()
+		rule.direct = _integer(entry, "direct", path, 0, 255)
+		rule.ring2 = _integer(entry, "ring2", path, 0, 255)
+		rule.door_rise = _integer(entry, "door_rise", path, 0, 255)
+		slopes[key] = rule
+	# Größere Klassen dürfen nie lockerer sein als kleinere.
+	for i: int in 2:
+		var smaller: SlopeRule = slopes[SLOPE_KEYS[i]]
+		var bigger: SlopeRule = slopes[SLOPE_KEYS[i + 1]]
+		if bigger.direct > smaller.direct or bigger.ring2 > smaller.ring2 or bigger.door_rise > smaller.door_rise:
+			errors.append("rules.slope.%s: lockerer als '%s'." % [SLOPE_KEYS[i + 1], SLOPE_KEYS[i]])
+	var harbor: Dictionary = _entry(source.get("harbor"), "rules.harbor")
+	harbor_coast_radius = _integer(harbor, "coast_radius", "rules.harbor", 1, 8)
+	harbor_min_water = _integer(harbor, "min_water_triangles", "rules.harbor", 1, 100000)
+	var start: Dictionary = _entry(source.get("start"), "rules.start")
+	start_territory_radius = _integer(start, "territory_radius", "rules.start", 2, 30)
+	start_vision_radius = _integer(start, "vision_radius", "rules.start", 2, 40)
+	if start_vision_radius < start_territory_radius:
+		errors.append("rules.start: Sichtweite kleiner als das Startgebiet.")
+	scout_vision_radius = _integer(source, "scout_vision_radius", "rules", 1, 40)
+	var tree: Dictionary = _entry(source.get("tree"), "rules.tree")
+	tree_stages = _integer(tree, "stages", "rules.tree", 2, 8)
+	tree_growth_min = _integer(tree, "growth_ticks_min", "rules.tree", 1, 1000000)
+	tree_growth_max = _integer(tree, "growth_ticks_max", "rules.tree", 1, 1000000)
+	tree_species = _integer(tree, "species", "rules.tree", 1, 16)
+	if tree_growth_max < tree_growth_min:
+		errors.append("rules.tree: 'growth_ticks_max' ist kleiner als 'growth_ticks_min'.")
+	var rock: Dictionary = _entry(source.get("rock"), "rules.rock")
+	rock_max_amount = _integer(rock, "max_amount", "rules.rock", 1, 15)
+	max_players = _integer(source, "max_players", "rules", 1, 4)
+	for item: Variant in _array(source, "map_sizes", "rules"):
+		var entry: Dictionary = _entry(item, "rules.map_sizes")
+		var map_size: MapSize = MapSize.new()
+		map_size.id = _text(entry, "id", "rules.map_sizes")
+		map_size.name = _text(entry, "name", "rules.map_sizes")
+		map_size.size = _integer(entry, "size", "rules.map_sizes", 48, 256)
+		map_sizes.append(map_size)
+	if map_sizes.is_empty():
+		errors.append("rules.map_sizes: Mindestens eine Kartengröße nötig.")
+
+
+func _parse_buildings(source: Dictionary) -> void:
+	_check_file(source)
+	for item: Variant in _array(source, "buildings", "buildings"):
+		var entry: Dictionary = _entry(item, "buildings")
+		var def: BuildingDef = BuildingDef.new()
+		def.id = StringName(_text(entry, "id", "buildings"))
+		var path: String = "buildings.%s" % def.id
+		def.name = _text(entry, "name", path)
+		def.description = _text(entry, "description", path)
+		var size_index: int = SIZES.find(_text(entry, "size", path))
+		if size_index < 0:
+			errors.append("%s: Unbekannte Größe." % path)
+			size_index = 0
+		def.size = [BuildRules.BuildClass.SMALL, BuildRules.BuildClass.MEDIUM, BuildRules.BuildClass.LARGE,
+			BuildRules.BuildClass.MINE, BuildRules.BuildClass.HARBOR][size_index]
+		var cost: Dictionary = _entry(entry.get("cost"), path + ".cost")
+		var total: int = 0
+		for ware: String in ["bretter", "steine"]:
+			var amount: int = _integer(cost, ware, path + ".cost", 0, 50)
+			def.cost[StringName(ware)] = amount
+			total += amount
+		if total == 0:
+			errors.append("%s: Baukosten dürfen nicht leer sein." % path)
+		if buildings.has(def.id):
+			errors.append("%s: Kennung doppelt vergeben." % path)
+			continue
+		buildings[def.id] = def
+		building_order.append(def.id)
+	for size_index: int in SIZES.size():
+		var found: bool = false
+		for def: BuildingDef in buildings.values():
+			found = found or def.size == size_index + BuildRules.BuildClass.SMALL
+		if not found:
+			errors.append("buildings: Kein Gebäude der Größe '%s'." % SIZES[size_index])
+
+
+func _check_file(source: Dictionary) -> void:
+	if source.has("__error"):
+		errors.append(str(source["__error"]))
+
+
+func _entry(value: Variant, path: String) -> Dictionary:
+	if value is Dictionary:
+		return value
+	errors.append("%s: Eintrag fehlt oder ist kein Objekt." % path)
+	return {}
+
+
+func _array(source: Dictionary, key: String, path: String) -> Array:
+	if source.get(key) is Array:
+		return source[key]
+	errors.append("%s: Liste '%s' fehlt." % [path, key])
+	return []
+
+
+func _text(source: Dictionary, key: String, path: String) -> String:
+	if source.get(key) is String and not str(source[key]).is_empty():
+		return source[key]
+	errors.append("%s: Text '%s' fehlt." % [path, key])
+	return ""
+
+
+func _integer(source: Dictionary, key: String, path: String, low: int, high: int) -> int:
+	var value: Variant = source.get(key)
+	if not (value is float or value is int):
+		errors.append("%s: Zahl '%s' fehlt." % [path, key])
+		return low
+	var number: float = value
+	if number != floorf(number) or number < low or number > high:
+		errors.append("%s: '%s' = %s liegt nicht als Ganzzahl in %d bis %d." % [path, key, number, low, high])
+		return low
+	return int(number)
