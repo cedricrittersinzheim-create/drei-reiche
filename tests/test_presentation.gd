@@ -112,6 +112,8 @@ func test_tutorial_from_start_to_end() -> void:
 	view.camera_rig.edge_scrolling = false
 	check_eq(sim.map.starts.size(), 1, "Ohne Gegner")
 	var tutorial: Tutorial = _main.find_children("*", "Tutorial", true, false)[0]
+	# Bis hierher kann der Bildrand die Karte schon verschoben haben.
+	tutorial._start_target = view.camera_rig.target
 	check_eq(tutorial.current, 0, "Beginnt vorn")
 	check(tutorial.get_viewport_rect().encloses(tutorial.get_global_rect()), "Liegt im Bild")
 	var sound: WorldSound = view.find_children("*", "WorldSound", true, false)[0]
@@ -136,7 +138,7 @@ func test_tutorial_from_start_to_end() -> void:
 	check_eq(actions.size(), tutorial.steps.size(), "Jeder Schritt wird gespielt")
 	for i: int in actions.size():
 		check_eq(tutorial.current, i, "Schritt „%s“ ist an der Reihe" % tutorial.steps[mini(i, tutorial.steps.size() - 1)].title)
-		check(not tutorial.steps[i].is_done.call(), "Noch nicht getan")
+		check(not tutorial.steps[i].is_done.call(), "„%s“ ist noch nicht getan" % tutorial.steps[i].title)
 		actions[i].call()
 		for wait: int in 400:
 			if tutorial.steps[i].is_done.call():
