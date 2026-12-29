@@ -42,6 +42,10 @@
   "max_colonies": 3,
   "colony_houses": 24,
   "min_colony_land": 45,
+  "island_border": 1,
+  "island_posts": 10,
+  "gather_ticks": 3600,
+  "gather_loss": 3,
   "peoples": {
     "nebelfjord": {
       "plan": [

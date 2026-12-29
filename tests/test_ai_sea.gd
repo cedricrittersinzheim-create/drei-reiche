@@ -53,3 +53,30 @@ func test_raids_across_the_sea() -> void:
 	sim.tick += sim.data.ai.levels[2].peace_ticks
 	_until(sim, 3000, ordered, "Angriff über das Meer")
 	check_eq(sim.shipping.voyages.values().back().goal, enemy.id, "Auf das bekannte Ziel")
+
+
+func test_empties_a_spare_post_for_the_raid() -> void:
+	var sim: GameSim = _islander(true)
+	sim.vision[0].explored.fill(1)
+	sim.vision[0].add_source(1 << 27, sim.transport.houses.main_storage(1).node, 6)
+	var brain: AiPlayer = sim.ai[0]
+	var outpost: Building = sim.economy.place(&"hafen", sim.map.grid.index(FAR_SHORE + 2, ROW + 16), 1)
+	check(brain._needed_against(outpost) < brain._needed_against(sim.transport.houses.main_storage(1)), "Ein Hafen ist schwächer besetzt als ein Hauptquartier")
+	sim.economy.remove(outpost.id)
+	check(brain._sites.spare_post() == null, "Ohne Posten nichts zu räumen")
+	var post: Building = _ready_house(sim, &"militaer_2", Vector2i(-2, 6))
+	post.garrison.append(Vector2i(0, sim.data.ranks[0].health))
+	_hq(sim).soldiers[0] = 1
+	sim.territory.claim(post)
+	sim.rules.update()
+	check_eq(brain._sites.spare_post(), post, "Alle Betriebe stehen auch ohne ihn auf eigenem Land")
+	sim.tick = brain._born + sim.data.ai.levels[2].peace_ticks
+	check(not brain._gather_soldiers(), "Erst nach langer Ruhe")
+	sim.tick += sim.data.ai.gather_ticks
+	check(brain._gather_soldiers(), "Dann wird er geräumt")
+	check(not brain._gather_soldiers(), "Und nicht gleich der nächste")
+	_run(sim, 1)
+	check(not sim.buildings.has(post.id), "Der Posten ist weg")
+	_hq(sim).soldiers[0] = AiPlayer.WAR_RESERVE + 2
+	sim.tick += sim.data.ai.gather_ticks
+	check(not brain._gather_soldiers(), "Mit genug Soldaten bleibt alles stehen")

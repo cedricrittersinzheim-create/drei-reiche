@@ -24,6 +24,8 @@ const MIN_FIELDS: int = 10
 const MIN_LAND: int = 10
 ## Wenige Stichproben, damit der Geologe nicht immer denselben Berg absucht.
 const PROSPECT_SAMPLES: int = 6
+## Von fremdem Land genügt jeder soundsovielte Knoten.
+const LAND_STRIDE: int = 5
 const POST_SAMPLES: int = 12
 const MIN_ROCKFACE: int = 8
 ## Ab dieser Entfernung zu einem Gegner zählt Stärke mehr als Fläche.
@@ -44,6 +46,8 @@ var _people: GameData.PeopleDef
 var _ground: PackedByteArray = PackedByteArray()
 var _land: PackedInt32Array = PackedInt32Array()
 var _land_version: int = -1
+var _supply: PackedInt32Array = PackedInt32Array()
+var _supply_tick: int = -1
 
 
 func _init(sim: GameSim, for_player: int) -> void:
@@ -214,6 +218,12 @@ func _water(center: int, radius: int) -> int:
 	return total
 
 
+## Platz für Felder samt den schon bestellten rings um einen Bauernhof.
+func farmland(center: int) -> int:
+	var radius: int = _people.buildings[&"bauernhof"].work.radius
+	return _fields(center, radius) + _count(center, radius, WorldMap.Obj.FIELD)
+
+
 func _fields(center: int, radius: int) -> int:
 	var total: int = 0
 	for node: int in _grid.nodes_in_radius(center, radius):
@@ -237,7 +247,7 @@ func _storage_distance(node: int, houses: Array[Building]) -> int:
 ## Platz für das nächste Militärgebäude: viel neues Land, gern Berge, zum Gegner hin.
 ## Liefert auch den Typ, passend zum Vorrat. null = kein Zugewinn möglich.
 func find_post(rng: SimRng, stock: Dictionary[StringName, int]) -> Plan:
-	var enemies: Array[Building] = known_enemies()
+	var hostile: PackedInt32Array = _hostile_nodes()
 	var sites: PackedInt32Array = _outer_sites()
 	var ranked: Array[Vector2i] = []
 	var near_front: Dictionary[int, bool] = {}
@@ -246,8 +256,8 @@ func find_post(rng: SimRng, stock: Dictionary[StringName, int]) -> Plan:
 			continue
 		var gain: int = _new_land(node)
 		var front: int = 1000
-		for enemy: Building in enemies:
-			front = mini(front, _grid.distance(enemy.node, node))
+		for enemy: int in hostile:
+			front = mini(front, _grid.distance(enemy, node))
 		if front <= FRONT_DISTANCE:
 			near_front[node] = true
 			gain += (FRONT_DISTANCE - front) * 2 + MIN_LAND + _sim.rules.classes[node] * 10
@@ -257,6 +267,21 @@ func find_post(rng: SimRng, stock: Dictionary[StringName, int]) -> Plan:
 	if plan != null:
 		plan.id = _post_type(plan.node, near_front.has(plan.node), stock)
 	return plan
+
+
+## Bekannte Gebäude der Gegner. Ist keins zu sehen, etwa jenseits einer Meerenge,
+## zeigt fremdes Land, wo die Front liegt.
+func _hostile_nodes() -> PackedInt32Array:
+	var result: PackedInt32Array = PackedInt32Array()
+	for enemy: Building in known_enemies():
+		result.append(enemy.node)
+	if result.is_empty():
+		var sight: Vision = _sim.vision[player]
+		for node: int in range(0, _grid.count, LAND_STRIDE):
+			var holder: int = _map.owner[node] if sight.sees(node) else sight.known_owner[node]
+			if holder != WorldMap.NO_OWNER and holder != player:
+				result.append(node)
+	return result
 
 
 ## Bauplätze, die weit von den eigenen Militärgebäuden liegen, also am Rand.
@@ -344,13 +369,39 @@ func is_connected_flag(node: int) -> bool:
 
 ## Von hier kommt Nachschub: Hauptlager und Häfen, auch auf anderen Inseln.
 func supply_flags() -> PackedInt32Array:
-	var result: PackedInt32Array = PackedInt32Array()
+	if _supply_tick == _sim.tick:
+		return _supply
+	_supply_tick = _sim.tick
+	_supply = PackedInt32Array()
 	if hub() != HexGrid.NONE:
-		result.append(hub())
+		_supply.append(hub())
 	for harbor: Building in _houses.harbors(player):
-		if _houses.flag_of(harbor) not in result:
-			result.append(_houses.flag_of(harbor))
-	return result
+		if _houses.flag_of(harbor) not in _supply:
+			_supply.append(_houses.flag_of(harbor))
+	return _supply
+
+
+## Militärgebäude im Hinterland, an dem die wenigsten Betriebe allein hängen.
+## null, wenn es bei jedem mehr als max_loss wären.
+func spare_post(max_loss: int = 0) -> Building:
+	var best: Building = null
+	var least: int = max_loss + 1
+	var holders: Array[Building] = own_houses().filter(func(building: Building) -> bool: return building.holds_land)
+	for post: Building in holders:
+		if _houses.def_of(post).military == null or post.besieger != 0 or _sim.military.is_at_border(post):
+			continue
+		var loss: int = 0
+		for building: Building in own_houses():
+			if building == post or building.holds_land or _grid.distance(building.node, post.node) > _houses.land_radius(post) + 1:
+				continue
+			# Auch Flagge und Nachbarn müssen auf eigenem Land bleiben.
+			if not holders.any(func(other: Building) -> bool:
+				return other != post and _grid.distance(building.node, other.node) < _houses.land_radius(other)):
+				loss += 1
+		if loss < least:
+			least = loss
+			best = post
+	return best
 
 
 func _supply_ticks(node: int, sources: PackedInt32Array) -> int:

@@ -11,6 +11,10 @@ const PLAN_INTERVAL: int = 60
 const GATHER_INTERVAL: int = 20
 ## In diesem Abstand prüft ein Erkunder, ob ringsum noch viel unbekannt ist.
 const UNKNOWN_RING: int = 4
+## Schrittweite der Suche nach ungesehenen Küsten; eine Primzahl, damit sie jeden Knoten trifft.
+const PATROL_STRIDE: int = 7919
+## So nah am Land zählt Wasser als Küste.
+const PATROL_COAST: int = 3
 ## Kennungen für die Sicht der Schiffe.
 const SIGHT_ID_BASE: int = 1 << 28
 ## Meldungen über Fahrten, die nicht stattfinden können.
@@ -230,6 +234,15 @@ func _find_needs(region: Region, player: int, is_main: bool) -> void:
 			soldiers += maxi(0, military.wanted_soldiers(building) - building.garrison.size() - expected.get(building.id, 0))
 		elif building.holds_land and not is_main:
 			soldiers += data.harbor_guard
+	# Auch eine Fahrt, die hier vorbereitet wird, darf aus der Ferne versorgt werden.
+	for voyage: Voyage in voyages.values():
+		if voyage.kind != Voyage.Kind.SETTLE or not region.harbors.any(func(harbor: Building) -> bool: return harbor.id == voyage.harbor):
+			continue
+		for need: Vector2i in voyage.wanted:
+			if need.x == Ship.PERSON:
+				people += need.y
+			else:
+				_add_slot(region, PackedInt32Array([need.x]), need.y)
 	_add_slot(region, PackedInt32Array([Ship.PERSON]), people)
 	_add_slot(region, PackedInt32Array([Ship.ANIMAL]), animals)
 	_add_slot(region, PackedInt32Array([Ship.SOLDIER]), soldiers)
@@ -486,7 +499,7 @@ func explore(player: int, harbor: Building) -> String:
 		return NO_HARBOR
 	if voyage_from(harbor) != null:
 		return "In diesem Hafen wird schon eine Fahrt vorbereitet"
-	if unknown_water(player, routes.anchor_of(harbor.node)) == HexGrid.NONE:
+	if _next_sight(player, routes.anchor_of(harbor.node), 0) == HexGrid.NONE:
 		return "Dieses Meer ist vollständig erkundet"
 	var voyage: Voyage = _new_voyage(player, Voyage.Kind.EXPLORE, harbor)
 	voyage.legs = data.explore_legs
@@ -499,7 +512,7 @@ func raid(player: int, target: Building, count: int) -> String:
 	var landing: Vector2i = find_landing(player, target)
 	if landing.x == HexGrid.NONE:
 		return "Kein Hafen und kein Landeplatz verbinden dich mit diesem Ziel"
-	var harbor: Building = _muster_harbor(player, landing.x)
+	var harbor: Building = muster_harbor(player, landing.x)
 	var able: int = _raiders(harbor)
 	if able == 0:
 		return "In den Lagern bei deinem Hafen warten keine Soldaten"
@@ -518,11 +531,11 @@ func available_by_sea(player: int, target: Building) -> int:
 	var landing: Vector2i = find_landing(player, target)
 	if landing.x == HexGrid.NONE:
 		return 0
-	return mini(_raiders(_muster_harbor(player, landing.x)), data.raid_max)
+	return mini(_raiders(muster_harbor(player, landing.x)), data.raid_max)
 
 
 ## Der Hafen am selben Meer, bei dem die meisten Soldaten warten.
-func _muster_harbor(player: int, anchor: int) -> Building:
+func muster_harbor(player: int, anchor: int) -> Building:
 	var best: Building = null
 	var most: int = -1
 	for harbor: Building in houses.harbors(player):
@@ -955,8 +968,39 @@ func unknown_water(player: int, from: int) -> int:
 	return wide if wide != HexGrid.NONE else routes.nearest(from, func(node: int) -> bool: return explored[node] == 0)
 
 
+## Wohin eine Erkundung als Nächstes fährt: zuerst ins Unbekannte, dann dorthin,
+## wo zuletzt fremdes Land lag, danach an Küsten, die gerade niemand sieht.
+## Dort kann inzwischen jemand gebaut haben.
+func _next_sight(player: int, from: int, salt: int) -> int:
+	var unknown: int = unknown_water(player, from)
+	if unknown != HexGrid.NONE:
+		return unknown
+	var sight: Vision = vision[player]
+	# Gestreut, sonst führe das Schiff immer zwischen denselben zwei Stellen.
+	var start: int = SimRng.hash3(grid.count, player, salt) % grid.count
+	for i: int in grid.count:
+		var land: int = (start + i * PATROL_STRIDE) % grid.count
+		if sight.known_owner[land] == WorldMap.NO_OWNER or sight.known_owner[land] == player or sight.sees(land):
+			continue
+		for near: int in grid.nodes_in_radius(land, PATROL_COAST):
+			if routes.sea_at(near) == routes.sea_at(from) and near != from:
+				return near
+	for i: int in grid.count:
+		var node: int = (start + i * PATROL_STRIDE) % grid.count
+		if routes.sea_at(node) == routes.sea_at(from) and not sight.sees(node) and _is_coastal(node):
+			return node
+	return HexGrid.NONE
+
+
+func _is_coastal(node: int) -> bool:
+	for near: int in grid.nodes_in_radius(node, PATROL_COAST):
+		if routes.sea_at(near) == 0:
+			return true
+	return false
+
+
 func _explore_on(ship: Ship, voyage: Voyage) -> void:
-	var next: int = unknown_water(ship.player, ship.node()) if voyage.legs > 0 else HexGrid.NONE
+	var next: int = _next_sight(ship.player, ship.node(), voyage.id * 100 + voyage.legs) if voyage.legs > 0 else HexGrid.NONE
 	if next != HexGrid.NONE:
 		voyage.legs -= 1
 		_sail(ship, next)

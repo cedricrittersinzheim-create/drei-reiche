@@ -54,6 +54,8 @@ var boarding: Array[Settler] = []
 var _seed: int
 var _tick: int = 0
 var _seen_version: int = 0
+## Gestrandete je Ziel: Von diesen Knoten führt in diesem Takt kein Weg dorthin.
+var _cut_off: Dictionary[int, Dictionary] = {}
 
 
 func _init(goods: Transport, trees: Forest, map_seed: int) -> void:
@@ -73,6 +75,7 @@ func _init(goods: Transport, trees: Forest, map_seed: int) -> void:
 
 func step(tick: int) -> void:
 	_tick = tick
+	_cut_off.clear()
 	take_in_dismissed()
 	if _seen_version != network.version:
 		_seen_version = network.version
@@ -422,9 +425,16 @@ func _route_home(settler: Settler) -> PackedInt32Array:
 		if not route.is_empty() and (best.is_empty() or rules.path_ticks(route) < rules.path_ticks(best)):
 			best = route
 	if best.is_empty() and nearest != null:
-		best = rules.find_walk(settler.node(), houses.flag_of(nearest))
+		var goal: int = houses.flag_of(nearest)
+		# Auf einer fremden Insel sitzen oft viele; eine Suche genügt für alle.
+		if _cut_off.has(goal) and _cut_off[goal].has(settler.node()):
+			return best
+		best = rules.find_walk(settler.node(), goal)
 		if not best.is_empty():
 			best.append(nearest.node)
+		elif not rules.dead_end.is_empty():
+			var area: Dictionary = _cut_off.get_or_add(goal, {})
+			area.merge(rules.dead_end)
 	return best
 
 

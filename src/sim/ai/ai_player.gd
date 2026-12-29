@@ -17,6 +17,9 @@ const SCOUT_TURN: int = 4
 const DETOUR_FACTOR: int = 3
 const SHORTCUT_REACH: int = 7
 const SPARE_SETTLERS: int = 4
+## So viele Soldaten sammeln sich im Seekrieg, ehe neue Posten entstehen.
+const WAR_RESERVE: int = 8
+const MAX_IDLE_FORESTERS: int = 2
 ## Jeder Abschnitt braucht einen Träger; weniger Flaggen sparen Leute.
 const FLAG_SPACING: int = 3
 ## So schnell, schätzt die KI, füllt sich ein Posten und ein Hauptquartier wieder.
@@ -49,6 +52,8 @@ var _failures: Dictionary[int, int] = {}
 var _guesses: Dictionary[int, Vector2i] = {}
 ## Ende des letzten eigenen Angriffs.
 var _last_fight: int = 0
+## Wann zuletzt ein Posten geräumt wurde, um Soldaten zu sammeln.
+var _last_gather: int = 0
 ## Laufender Angriff: Gebäude, Knoten, Besitzer, dessen Gefallene bisher, Takt, Angreifer.
 var _raid: PackedInt32Array = PackedInt32Array()
 ## Neue Flagge am Berg, zu der noch ein Geologe soll.
@@ -90,7 +95,8 @@ func step() -> void:
 		return
 	if _turn % SCOUT_TURN == 0 and _lacks_vein() and _prospect():
 		return
-	if _turn % SEA_TURN == 0 and _sea.is_needed() and _sea.step(_sites.own_houses().size(), _can_settle()):
+	if _turn % SEA_TURN == 0 and _sea.is_needed() and _sea.step(
+			_sites.own_houses().size(), _can_settle(), _is_at_war() and _sites.known_enemies().is_empty()):
 		return
 	if _turn % SHORTCUT_TURN == 0 and _build_shortcut():
 		return
@@ -143,6 +149,8 @@ func _build() -> void:
 	var idle: int = _spare_soldiers() - unmanned
 	if not core.is_empty():
 		wishes = core
+	elif _sea.is_needed() and (posts >= _rules.island_posts or (_is_at_war() and idle <= WAR_RESERVE)):
+		pass # Weitere Soldaten warten im Lager auf die Überfahrt.
 	elif idle > _rules.idle_soldiers or (idle > 0 and posts < _rules.military_base + (_sites.own_houses().size() - posts) / _rules.houses_per_post):
 		if _is_possible(&"militaer_1"):
 			wishes.push_front(&"militaer_1")
@@ -224,6 +232,8 @@ func _is_useful(id: StringName) -> bool:
 	var work: GameData.WorkDef = _people.buildings[id].work
 	if work == null:
 		return true
+	if work.action == "plant":
+		return _houses.stored(player, _data.ware_index(&"staemme")) < _rules.plenty and _idle_foresters() == 0
 	for type: int in work.outputs:
 		if _houses.stored(player, type) >= _rules.plenty:
 			return false
@@ -341,11 +351,21 @@ func _tidy() -> bool:
 	return false
 
 
+func _idle_foresters() -> int:
+	return _sites.own_houses().filter(func(building: Building) -> bool:
+		return building.exhausted and _houses.def_of(building).work.action == "plant").size()
+
+
 ## Fische wachsen nach, und bei einem Förster auch Bäume. Fels und Erz nicht.
+## Überzählige Förster nehmen den Feldern den Platz.
 func _is_hopeless(building: Building) -> bool:
 	match _houses.def_of(building).work.action:
 		"quarry", "mine":
 			return true
+		"farm":
+			return _sites.farmland(building.node) < AiSites.MIN_FIELDS / 2
+		"plant":
+			return _idle_foresters() > MAX_IDLE_FORESTERS and _houses.stored(player, _data.ware_index(&"staemme")) >= _rules.plenty
 		"fell":
 			for other: Building in _sites.own_houses():
 				if _houses.def_of(other).work != null and _houses.def_of(other).work.action == "plant" \
@@ -390,13 +410,19 @@ func _build_shortcut() -> bool:
 #region Kampf
 
 
+func _is_at_war() -> bool:
+	return _sim.tick - _born >= _rules.levels[level].peace_ticks
+
+
 ## Greift das leichteste bekannte Ziel an, wenn die Übermacht reicht. Immer nur
 ## ein Angriff zugleich, dafür mit allen verfügbaren Soldaten.
 func _fight() -> bool:
-	if _sim.tick - _born < _rules.levels[level].peace_ticks:
+	if not _is_at_war():
 		return false
-	if _houses.settings[player].border_level < _data.max_level:
-		_sim.queue(SimCommand.setting(K.SET_MILITARY, player, &"border", _data.max_level))
+	# Übers Meer ziehen nur Soldaten aus den Lagern, nicht aus den Posten.
+	var garrison: int = _rules.island_border if _sea.is_needed() else _data.max_level
+	if _houses.settings[player].border_level != garrison:
+		_sim.queue(SimCommand.setting(K.SET_MILITARY, player, &"border", garrison))
 	if not _raid.is_empty():
 		if _is_raid_running():
 			return false
@@ -428,8 +454,26 @@ func _fight_by_sea() -> bool:
 	var target: Building = targets[_turn / FIGHT_TURN % targets.size()]
 	var count: int = _sim.shipping.available_by_sea(player, target)
 	if count == 0 or count < _needed_against(target):
-		return false
+		return _gather_soldiers()
+	var harbor: Building = _sim.shipping.muster_harbor(player, _sim.shipping.find_landing(player, target).x)
+	if _sim.shipping.voyage_from(harbor) != null:
+		# Der Angriff geht vor; was gepackt war, kommt zurück ins Lager.
+		_sim.queue(SimCommand.create(K.CANCEL_VOYAGE, player, harbor.node))
 	_attack(target, count, K.RAID)
+	return true
+
+
+## Kommen lange keine neuen Soldaten nach, räumt die KI entbehrliche Posten im Hinterland.
+func _gather_soldiers() -> bool:
+	var since: int = maxi(maxi(_last_fight, _last_gather), _born + _rules.levels[level].peace_ticks)
+	if _sim.tick - since < _rules.gather_ticks or _spare_soldiers() > WAR_RESERVE:
+		return false
+	var post: Building = _sites.spare_post(_rules.gather_loss)
+	if post == null:
+		return false
+	_sim.queue(SimCommand.create(K.DEMOLISH, player, post.node))
+	# Der nächste erst, wenn auch das nicht reicht.
+	_last_gather = _sim.tick
 	return true
 
 
@@ -467,7 +511,12 @@ func _learn_from_raid() -> void:
 ## nach einem Kampf der Rest, der sich mit der Zeit wieder auffüllt.
 func _guess_garrison(target: Building) -> int:
 	var def: GameData.BuildingDef = _houses.def_of(target)
-	var full: int = def.military.soldiers if def.military != null else _data.start_soldiers
+	var full: int = _data.start_soldiers
+	if def.military != null:
+		full = def.military.soldiers
+	elif not def.headquarters:
+		# In fremden Häfen steht meist nur die Wache.
+		full = _data.harbor_guard * 2
 	if not _guesses.has(target.node):
 		return full
 	var known: Vector2i = _guesses[target.node]
@@ -487,7 +536,7 @@ func _needed_against(target: Building) -> int:
 
 
 func to_array() -> Array:
-	return [player, level, _rng.state, _born, _turn, _waiting, _failures, _guesses, _raid, _last_fight, _scout_flag, _sea.goal]
+	return [player, level, _rng.state, _born, _turn, _waiting, _failures, _guesses, _raid, _last_fight, _scout_flag, _sea.goal, _last_gather]
 
 
 ## Zustand eines Gegners, der erst jetzt in die Partie einsteigt.
@@ -507,4 +556,5 @@ static func from_array(sim: GameSim, source: Array) -> AiPlayer:
 	brain._last_fight = source[9]
 	brain._scout_flag = source[10]
 	brain._sea.goal = source[11]
+	brain._last_gather = source[12]
 	return brain

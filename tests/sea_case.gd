@@ -17,6 +17,9 @@ func _two_coasts(rival: bool = false) -> GameSim:
 		if node % WIDTH > SHORE and node % WIDTH < FAR_SHORE:
 			sim.map.heights[node] = sim.data.sea_level - 2
 	for triangle: int in grid.count * 2:
+		# Wie der Kartengenerator: Was über den Rand ragt, ist Wasser.
+		if grid.triangle_nodes(triangle).is_empty():
+			sim.map.terrain[triangle] = WorldMap.Terrain.WATER
 		for node: int in grid.triangle_nodes(triangle):
 			if sim.map.heights[node] < sim.data.sea_level:
 				sim.map.terrain[triangle] = WorldMap.Terrain.WATER

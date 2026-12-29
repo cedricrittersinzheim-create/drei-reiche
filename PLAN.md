@@ -100,5 +100,6 @@ Nach jedem Meilenstein: Bericht, dann auf „Weiter“ warten.
 ## Vorgemerkt
 
 - M8: Völker gegeneinander ausbalancieren, Sonnenau baut etwas langsamer auf.
+- M8: Computergegner ohne Eisenerz bekommen keine Soldaten mehr; zwei ausgeblutete Reiche belauern sich dann ohne Ende. Auf Mischkarten kann eine Meerenge leichte Gegner dauerhaft trennen.
 - M8: Helligkeit der niedrigsten Browser-Stufe (ohne Schatten) angleichen.
 - M8: Uferlinie glätten, fernes Baummodell verfeinern, Bildrate auf dem Zielgerät messen.

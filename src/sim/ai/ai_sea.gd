@@ -31,7 +31,8 @@ func is_needed() -> bool:
 
 ## Gibt höchstens eine Fahrt in Auftrag. houses: Größe des Reichs.
 ## can_settle: Es ist genug für eine Expedition da.
-func step(houses: int, can_settle: bool) -> bool:
+## seeks_enemy: Kein Gegner ist bekannt, also fährt auch bei erkundetem Meer jemand nachsehen.
+func step(houses: int, can_settle: bool, seeks_enemy: bool = false) -> bool:
 	var harbor: Building = _idle_harbor()
 	if harbor == null or _sim.shipping.count_ships(player) == 0:
 		goal = HexGrid.NONE
@@ -43,7 +44,7 @@ func step(houses: int, can_settle: bool) -> bool:
 		_sim.queue(SimCommand.create(K.SETTLE, player, goal))
 		goal = HexGrid.NONE
 		return true
-	if _sim.shipping.unknown_water(player, _sim.shipping.routes.anchor_of(harbor.node)) != HexGrid.NONE:
+	if seeks_enemy or _sim.shipping.unknown_water(player, _sim.shipping.routes.anchor_of(harbor.node)) != HexGrid.NONE:
 		_sim.queue(SimCommand.create(K.EXPLORE_SEA, player, harbor.node))
 		return true
 	return false

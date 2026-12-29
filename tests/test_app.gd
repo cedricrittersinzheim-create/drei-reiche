@@ -505,6 +505,7 @@ func test_harbor_panel_and_expedition() -> void:
 	check_eq(view.tool, GameView.Tool.NONE, "Werkzeug abgelegt")
 	check_eq(view._preview._sites.multimesh.instance_count, 0, "Markierungen weg")
 	view.select_house(harbor.id)
+	panel.refresh()
 	check(panel._cancel.visible and panel._status.text.contains("Expedition"), "Das Fenster zeigt die Vorbereitung")
 	panel._cancel.pressed.emit()
 	await _ticks(2)

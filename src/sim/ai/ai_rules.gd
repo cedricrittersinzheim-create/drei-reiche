@@ -69,3 +69,11 @@ var max_colonies: int
 ## Erst ab so vielen Gebäuden denkt die KI an Expeditionen.
 var colony_houses: int
 var min_colony_land: int
+## Besatzung der Posten im Krieg auf Inselkarten.
+var island_border: int
+## So viele Militärgebäude genügen auf Inselkarten; wer mehr Soldaten hat, greift an.
+var island_posts: int
+## Nach so langer Kampfpause auf Inseln räumt die KI einen entbehrlichen Posten.
+var gather_ticks: int
+## So viele Betriebe darf das höchstens kosten.
+var gather_loss: int

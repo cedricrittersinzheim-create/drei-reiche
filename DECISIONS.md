@@ -82,6 +82,9 @@
 | 78 | Beim Seeangriff ziehen Soldaten aus den Lagern beim Hafen, höchstens 24. Nach zweieinhalb Minuten fährt, wer da ist | Besatzungen an der Grenze bleiben auf ihrem Posten. |
 | 79 | Soldaten landen ohne Steg höchstens 16 Knoten vor dem Ziel; Überlebende gehen zurück an Bord, das Schiff wartet | Kein Heer strandet. |
 | 80 | Computergegner nutzen Schiffe nur auf Inselkarten und sparen für Expeditionen Bretter an | Anderswo lohnt der Aufwand nicht. |
+| 81 | Auf Inselkarten hält der Computergegner höchstens zehn Militärgebäude mit kleiner Besatzung und räumt nach fünf Minuten ohne Kampf Posten im Hinterland, an denen höchstens drei Betriebe hängen | Übers Meer ziehen nur Soldaten aus den Lagern; sonst endet keine Partie. |
+| 82 | Wer auf einer Insel ohne eigenes Lager zurückbleibt, wartet dort, bis sein Reich wieder ein Lager auf der Insel hat | Niemand wird versetzt, und Schiffe legen nur an Häfen an. |
+| 83 | Ist das Meer entdeckt, fährt eine Erkundung Küsten ab, die gerade niemand sieht, zuerst dort, wo zuletzt fremdes Land lag | Ein später gegründeter Hafen bliebe sonst für immer unbemerkt. |
 
 ## Offen
 

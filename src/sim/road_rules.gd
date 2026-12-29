@@ -11,6 +11,8 @@ var map: WorldMap
 var grid: HexGrid
 var data: GameData
 var rules: BuildRules
+## Alles, was die letzte Suche erreicht hat, wenn von dort kein Weg zum Ziel führt.
+var dead_end: Dictionary[int, bool] = {}
 
 
 func _init(build_rules: BuildRules) -> void:
@@ -160,7 +162,10 @@ func _search(from: int, to: int, passable: Callable, limit: int) -> PackedInt32A
 				cost[next] = total
 				previous[next] = node
 				queue.push(total + grid.distance(next, to) * per_edge, next)
+	dead_end.clear()
 	if not previous.has(to):
+		if queue.is_empty():
+			dead_end = closed
 		return PackedInt32Array()
 	var path: PackedInt32Array = PackedInt32Array([to])
 	while path[path.size() - 1] != from:

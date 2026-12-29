@@ -71,6 +71,26 @@ func test_exploring_uncovers_the_sea() -> void:
 	check(sim.vision[0].state_of(sim.map.grid.index(FAR_SHORE + 2, ROW)) != Vision.State.UNKNOWN, "Das andere Ufer ist bekannt")
 
 
+## Auch an bekannten Küsten kann inzwischen jemand gebaut haben.
+func test_patrol_finds_a_hidden_realm() -> void:
+	var sim: GameSim = _two_coasts(true)
+	_explored(sim)
+	var home: Building = _home_harbor(sim, 1)
+	sim.vision[0].explored.fill(1)
+	var node: int = sim.map.grid.index(FAR_SHORE + 2, ROW + 16)
+	var post: Building = sim.economy.place(&"militaer_1", node, 1)
+	post.phase = Building.Phase.DONE
+	post.garrison = [Vector2i(0, 4)]
+	sim.transport.houses.main_storage(1).soldiers[0] -= 1
+	sim.territory.claim(post)
+	sim.rules.update()
+	check(not sim.vision[0].sees(node), "Noch weiß niemand davon")
+	check_eq(sim.shipping.unknown_water(0, sim.shipping.routes.anchor_of(home.node)), HexGrid.NONE, "Alles ist erkundet")
+	order(sim, K.EXPLORE_SEA, home.node)
+	_until(sim, 9000, func() -> bool: return sim.vision[0].known_kind[node] == WorldMap.Obj.BUILDING or sim.vision[0].sees(node), "Das Schiff entdeckt den Posten")
+	_check_reload(sim, "Auf Spähfahrt")
+
+
 func test_raid_takes_a_post_and_the_rest_sail_home() -> void:
 	var sim: GameSim = _two_coasts(true)
 	_explored(sim)
@@ -145,3 +165,23 @@ func _far_ship(sim: GameSim) -> void:
 	var wood: int = sim.data.ware_index(&"staemme")
 	ship.cargo.append(Vector2i(wood, 0))
 	sim.transport.created[1][wood] += 1
+
+
+## Viele Gestrandete dürfen nicht jeder für sich die ganze Insel absuchen.
+func test_stranded_settlers_wait_for_a_new_harbor() -> void:
+	var sim: GameSim = _two_coasts()
+	var beach: int = sim.map.grid.index(FAR_SHORE + 4, ROW + 6)
+	for i: int in 6:
+		_hq(sim).settlers -= 1
+		var settler: Settler = Settler.create(0, Settler.Job.CARRIER, beach + i % 3)
+		sim.economy.register(settler)
+		sim.economy.send_home(settler)
+	sim.step()
+	check_eq(sim.economy._cut_off.size(), 1, "Alle suchen dasselbe Ziel")
+	check(sim.economy._cut_off.values()[0].has(beach + 2), "Eine Suche gilt für die ganze Insel")
+	_check_reload(sim, "Gestrandet")
+	var harbor: Building = _far_harbor(sim)
+	_run(sim, 1500)
+	check(sim.economy.settlers.values().all(func(settler: Settler) -> bool: return settler.task != Settler.Task.HOME), "Alle sind angekommen")
+	check(harbor.settlers >= 5, "Einer wird Lagerarbeiter, die übrigen warten im Hafen (%d)" % harbor.settlers)
+	_check_all(sim, "Gerettet")
