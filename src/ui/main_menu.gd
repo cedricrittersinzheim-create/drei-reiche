@@ -25,6 +25,13 @@ func setup(data: GameData, settings: UserSettings) -> void:
 	background.set_anchors_preset(Control.PRESET_FULL_RECT)
 	background.theme = UiTheme.create()
 	add_child(background)
+	var picture: TextureRect = TextureRect.new()
+	picture.texture = preload("res://assets/images/menue.jpg")
+	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	picture.set_anchors_preset(Control.PRESET_FULL_RECT)
+	picture.modulate = Color(0.62, 0.60, 0.58)
+	background.add_child(picture)
 	var center: CenterContainer = CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	background.add_child(center)

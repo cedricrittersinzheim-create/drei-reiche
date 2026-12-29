@@ -2,7 +2,7 @@ extends SceneTree
 ## Startet das echte Spiel, bedient es über Eingabeereignisse und legt Bilder ab.
 ## Aufruf: godot --path . -s tools/shots.gd -- Zielordner [Szene ...]
 ## Szenen: menue uebersicht baumodus vorschau strasse waren bauen siedlung industrie berg felder wirtschaft nebel nah gegner
-##         militaer kampf sieg hafen see expedition inseln nebelfjord sonnenau einfuehrung spielmenue
+##         militaer kampf sieg hafen see expedition inseln nebelfjord sonnenau einfuehrung spielmenue menuebild
 
 const STARTERS: Array[StringName] = [&"holzfaeller", &"foerster", &"saegewerk", &"steinmetz", &"lagerhaus"]
 const INDUSTRY: Array[StringName] = [
@@ -58,6 +58,15 @@ func _scene(scene: String) -> void:
 			_main.view.set_reveal_all(true)
 			rig.distance = 80.0
 			rig.target += Vector3(14.0, 0.0, 8.0)
+		"menuebild":
+			# Hintergrund des Hauptmenüs: assets/images/menue.jpg
+			_fill_store()
+			_settlement(11000, INDUSTRY)
+			_main.hud.visible = false
+			rig.distance = 27.0
+			rig.yaw = -0.5
+			rig.target += Vector3(-2.0, 0.0, -7.0)
+			await _frames(30)
 		"spielmenue":
 			_press(KEY_ESCAPE)
 		"baumodus":

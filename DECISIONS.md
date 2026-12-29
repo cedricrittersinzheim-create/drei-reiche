@@ -85,8 +85,13 @@
 | 81 | Auf Inselkarten hält der Computergegner höchstens zehn Militärgebäude mit kleiner Besatzung und räumt nach fünf Minuten ohne Kampf Posten im Hinterland, an denen höchstens drei Betriebe hängen | Übers Meer ziehen nur Soldaten aus den Lagern; sonst endet keine Partie. |
 | 82 | Wer auf einer Insel ohne eigenes Lager zurückbleibt, wartet dort, bis sein Reich wieder ein Lager auf der Insel hat | Niemand wird versetzt, und Schiffe legen nur an Häfen an. |
 | 83 | Ist das Meer entdeckt, fährt eine Erkundung Küsten ab, die gerade niemand sieht, zuerst dort, wo zuletzt fremdes Land lag | Ein später gegründeter Hafen bliebe sonst für immer unbemerkt. |
+| 84 | Kam es bis zehn Minuten nach dem Frieden nie zum Kampf, baut der Computergegner auch auf anderen Karten Häfen und greift übers Meer an | Eine Meerenge trennte Reiche sonst für immer. Ersetzt 80. |
+| 85 | Wer weder Waffen noch Eisen, Erz oder ein ergiebiges Eisenbergwerk hat, räumt auch wichtige Posten und greift nach zehn Minuten Ruhe mit jedem Mann an | Zwei ausgeblutete Reiche belauerten sich sonst ohne Ende. |
+| 86 | Alle Klänge und Musikstücke berechnet ein Skript | Sichere Herkunft und kleine Dateien. |
+| 87 | Man hört nur, was nahe der Bildmitte und in Sicht geschieht | Ton verrät nichts, was der Nebel verdeckt. |
+| 88 | Die Einführung erkennt Schritte am Zustand der Partie, nicht an Klicks. Sie wird nicht gespeichert und überspringt beim Neustart Erledigtes | Jeder Weg zum Ziel zählt; das Format der Spielstände bleibt davon frei. |
+| 89 | Rauch steigt nur auf, während ein Betrieb wirklich arbeitet | Man sieht auf einen Blick, wo etwas stockt. |
 
 ## Offen
 
 - **Bildrate:** Auf echter Grafikhardware noch zu messen (F3 im Spiel).
-- **Baukosten** sind Startwerte und werden in M8 ausbalanciert.

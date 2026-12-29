@@ -16,6 +16,8 @@ Benötigt Godot 4.7.2 (Standard-Version, kein .NET). Liegt es nicht als `godot` 
 | Messwerte ohne Grafik | `godot --headless --path . -s tools/benchmark.gd [-- Teil ...]` |
 | Bilder des echten Spiels | `godot --path . -s tools/shots.gd -- Zielordner [Szene ...]` |
 | Browser-Version bauen | `tools/build_web.sh`, Ergebnis in `build/web` |
+| Windows und Linux bauen | `tools/build_desktop.sh`, Ergebnis in `build/windows` und `build/linux` |
+| Klänge neu berechnen | `tools/make_sounds.py`, danach importieren |
 
 Ohne Grafikkarte: `xvfb-run -a -s "-screen 0 1600x900x24"` voranstellen (Software-Vulkan nötig).
 
@@ -30,9 +32,10 @@ Ohne Grafikkarte: `xvfb-run -a -s "-screen 0 1600x900x24"` voranstellen (Softwar
   - `Shipping` Schiffe, Fracht und Fahrten (`Ship`, `Voyage`), `SeaRoutes` Kurse und Ankerplätze.
   - `ai/` Computergegner: `AiPlayer` entscheidet und gibt Befehle, `AiSites` sucht Bauplätze und Straßen, `AiSea` Seefahrt, `AiRules` Vorgaben aus `data/ai.json`.
   - `DepositPlacer` Vorkommen, `Geology` Schilder des Geologen, `Wildlife` Wild und Fische.
-- `src/view/` 3D-Darstellung. Liest die Simulation, ändert sie nie.
-- `src/ui/` Oberfläche. `src/app/` Einstieg, Tastenbelegung, Taktgeber.
-- `assets/models/` Ersatzmodelle, siehe `ASSETS.md`.
+- `src/view/` 3D-Darstellung. Liest die Simulation, ändert sie nie. `WorldSound` macht Arbeit, Kampf und Umgebung hörbar.
+- `src/ui/` Oberfläche. `Tutorial` Einführung, `GameMenu` Menü während der Partie.
+- `src/app/` Einstieg, Tastenbelegung, Taktgeber. `SoundBoard` Musik und Klänge der Oberfläche, `UserSettings` Vorlieben des Spielers.
+- `assets/models/` Ersatzmodelle, `assets/sounds/` berechnete Klänge, siehe `ASSETS.md`.
 - `tests/` je Datei ein eigener Prozess, laufen parallel. `EconomyCase` Hilfen für Betriebe, `AiCase` Partien mit Computergegnern, `MilitaryCase` zwei Reiche auf ebener Karte, `SeaCase` zwei Küsten mit Meer dazwischen, `SettlementBuilder` baut Siedlungen wie ein Spieler.
 
 ## Feste Regeln

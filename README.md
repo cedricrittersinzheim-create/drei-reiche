@@ -1,15 +1,16 @@
 # Drei Reiche
 
-Aufbauspiel in Godot 4 mit drei Völkern, in Entwicklung. Aktueller Stand: `PLAN.md`.
+Aufbauspiel in Godot 4 mit drei Völkern, einzelnen Waren und echten Wegen. Version 1.0; Entstehung und Stand: `PLAN.md`.
 
 ![Eine junge Siedlung](docs/screenshots/siedlung.jpg)
 
 - **Im Browser spielen:** Adresse unter Settings → Pages, sobald GitHub Pages eingeschaltet ist.
+- **Windows und Linux:** Unter Actions den letzten Lauf öffnen und `DreiReiche-Windows` oder `DreiReiche-Linux` laden. Die Dateien sind nicht signiert, Windows fragt daher beim ersten Start nach. Selbst bauen: `tools/build_desktop.sh`.
 - **Lokal starten:** Godot 4.7.2 installieren, dann `godot --headless --path . --import` und `godot --path .`
 
-Steuerung: WASD bewegen, Q/E drehen, Mausrad zoomen, Leertaste Baumodus, R Straße (Umschalt: mit Flaggen), F Flagge, G Geologe, X Abriss, T Wirtschaft und Militär, P Pause.
+Steuerung: WASD bewegen, Q/E drehen, Mausrad zoomen, Leertaste Baumodus, R Straße (Umschalt: mit Flaggen), F Flagge, G Geologe, X Abriss, T Wirtschaft und Militär, P Pause, Esc Menü mit Speichern, Lautstärke und allen Tasten.
 
-**Erste Schritte:**
+**Erste Schritte:** Am leichtesten gelingt der Einstieg mit „Einführung“ im Hauptmenü. In Kürze:
 
 1. Leertaste öffnet den Baumodus. Einen Holzfäller nahe am Wald abstecken.
 2. R drücken und die Flagge des Hauptquartiers mit der Flagge der Baustelle verbinden. Mit Umschalt entstehen Flaggen und damit mehr Träger.
