@@ -11,7 +11,7 @@ Nach jedem Meilenstein: Bericht, dann auf „Weiter“ warten.
 | M5 | Militär, Gebiet, Kampf, Sieg | **fertig** |
 | M6 | KI, vollständige Partie | **fertig** |
 | M7 | Drei Völker, Hafen und Schiffe | **fertig** |
-| M8 | Finale Grafik, Sound, Tutorial, Balancing, Export | offen, als Nächstes |
+| M8 | Finale Grafik, Sound, Tutorial, Balancing, Export | **fertig** |
 
 ## M1: erledigt
 
@@ -97,9 +97,22 @@ Nach jedem Meilenstein: Bericht, dann auf „Weiter“ warten.
 - [x] Computergegner spielen alle Völker, auf Inseln mit Hafen, Kolonien und Seeangriffen
 - [x] Tests: Völker, Landschaften, Schiffbau, Fracht, jede Fahrt samt Speichern, Untergang mit Schiffen, Umwandlung alter Stände
 
+## M8: erledigt
+
+- [x] Berechnete Geräusche für Arbeit, Kampf und Umgebung, drei eigene Musikstücke, zwei Lautstärkeregler
+- [x] Geführte Einführung mit 13 Schritten, in jeder Partie startbar; Spielmenü mit Tastenhilfe
+- [x] Computergegner stechen auch auf Mischkarten in See, wenn sie abgeschnitten sind, und wagen ohne Nachschub alles
+- [x] Völker verglichen: 24 Partien starker Computergegner auf vier Karten, jede Paarung mit getauschten Startplätzen
+- [x] Schindeldächer, Fachwerk, Fenster, Rauch über arbeitenden Betrieben, runde Uferlinie, ruhigeres Wasser, bessere ferne Bäume
+- [x] Niedrigste Browser-Stufe so hell wie die übrigen; Hintergrundbild im Hauptmenü
+- [x] Versionen für Windows und Linux neben der Browser-Version
+- [x] Eine Flagge konnte kurz neun statt acht Waren tragen; behoben
+- [x] Tests: Ton, Einstellungen, ganze Einführung, Rauch, abgeschnittene und ausgeblutete Gegner, Umwandlung alter Stände
+
+**Ergebnis des Vergleichs** nach Sieg oder größerem Gebiet nach 75 Minuten, je Paarung 8 Partien:
+Eichmark gegen Sonnenau 4:4, Eichmark gegen Nebelfjord 4:4, Sonnenau gegen Nebelfjord 6:2.
+Die Karte entscheidet mehr als das Volk; die Kosten blieben daher unverändert.
+
 ## Vorgemerkt
 
-- M8: Völker gegeneinander ausbalancieren, Sonnenau baut etwas langsamer auf.
-- M8: Computergegner ohne Eisenerz bekommen keine Soldaten mehr; zwei ausgeblutete Reiche belauern sich dann ohne Ende. Auf Mischkarten kann eine Meerenge leichte Gegner dauerhaft trennen.
-- M8: Helligkeit der niedrigsten Browser-Stufe (ohne Schatten) angleichen.
-- M8: Uferlinie glätten, fernes Baummodell verfeinern, Bildrate auf dem Zielgerät messen.
+- Bildrate auf echter Grafikhardware messen (F3 im Spiel); bisher nur ohne Grafikkarte geprüft.

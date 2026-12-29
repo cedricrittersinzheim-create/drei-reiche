@@ -427,9 +427,9 @@ func _take_to_the_sea() -> void:
 
 ## Weder Waffen noch Erz: Neue Soldaten wird es nicht geben.
 func _is_spent() -> bool:
-	for id: StringName in [&"eisenerz", &"eisen"] as Array[StringName]:
-		if _houses.stored(player, _data.ware_index(id)) > 0:
-			return false
+	# Schwert und Schild brauchen je ein Eisen; ein einzelner Rest hilft nicht.
+	if _houses.stored(player, _data.ware_index(&"eisen")) + _houses.stored(player, _data.ware_index(&"eisenerz")) > 1:
+		return false
 	if _houses.stored(player, _data.ware_index(&"schwert")) > 0 and _houses.stored(player, _data.ware_index(&"schild")) > 0:
 		return false
 	return not _sites.own_houses().any(func(building: Building) -> bool:
