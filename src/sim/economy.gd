@@ -707,7 +707,8 @@ func _at_own_flag(settler: Settler, building: Building) -> void:
 		building.coming[settler.load] += 1
 	elif settler.load != Settler.NOTHING:
 		var own: Ware = transport.ware_waiting_for(building)
-		if own == null and not transport.has_room(flag):
+		# Ein zugesagter Platz ist erst frei, wenn die Ware abgeholt ist.
+		if own == null and (not transport.has_room(flag) or flag.wares.size() >= data.flag_capacity):
 			return
 		var type: int = settler.load
 		var receiver: int = settler.load_house

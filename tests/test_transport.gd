@@ -378,5 +378,20 @@ func test_version_6_save_is_converted() -> void:
 	check_eq(copy.sim.checksum(), sim.checksum(), "Lässt sich im neuen Format speichern")
 
 
+## Stand aus M7: Insel mit zwei Computergegnern samt Schiffen.
+func test_version_7_save_is_converted() -> void:
+	var data: GameData = GameData.load_default()
+	var result: SaveGame.LoadResult = SaveGame.decode(data, FileAccess.get_file_as_bytes("res://tests/fixtures/stand_v7.sav"))
+	check_eq(result.error, "", "Alter Spielstand lässt sich laden")
+	var sim: GameSim = result.sim
+	_check_all(sim, "Umgewandelter Stand")
+	check_eq(sim.buildings.size(), 46, "Alle Gebäude")
+	check_eq(sim.shipping.ships.size(), 6, "Alle Schiffe")
+	_run(sim, 1500)
+	_check_all(sim, "Es geht weiter")
+	var copy: SaveGame.LoadResult = SaveGame.decode(data, SaveGame.encode(sim))
+	check_eq(copy.sim.checksum(), sim.checksum(), "Lässt sich im neuen Format speichern")
+
+
 func _count_houses(sim: GameSim, player: int) -> int:
 	return sim.buildings.values().filter(func(building: Building) -> bool: return building.player == player).size()

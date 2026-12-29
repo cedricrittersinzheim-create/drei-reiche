@@ -77,3 +77,5 @@ var island_posts: int
 var gather_ticks: int
 ## So viele Betriebe darf das höchstens kosten.
 var gather_loss: int
+## So lange nach dem Frieden ohne Kampf gilt ein Reich als abgeschnitten.
+var cut_off_ticks: int

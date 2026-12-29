@@ -46,6 +46,7 @@
   "island_posts": 10,
   "gather_ticks": 3600,
   "gather_loss": 3,
+  "cut_off_ticks": 12000,
   "peoples": {
     "nebelfjord": {
       "plan": [

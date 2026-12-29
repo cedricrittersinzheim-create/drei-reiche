@@ -3,7 +3,7 @@ extends RefCounted
 ## Versionierte Spielstände: Kennung, Version, Prüfsumme, komprimierte Daten.
 
 const MAGIC: String = "DREIREICHE"
-const VERSION: int = 7
+const VERSION: int = 8
 const QUICK_SLOT: String = "schnell"
 const AUTO_SLOT: String = "auto"
 
@@ -68,6 +68,10 @@ static func decode(game_data: GameData, bytes: PackedByteArray) -> LoadResult:
 		_upgrade_to_6(game_data, state)
 	if version < 7:
 		_upgrade_to_7(game_data, state)
+	if version < 8:
+		# Seit Version 8 stechen auch auf anderen Karten abgeschnittene Gegner in See.
+		for brain: Array in state["ai"]:
+			brain.append(false)
 	result.sim = GameSim.from_dict(game_data, state)
 	if version < 4:
 		result.sim.claim_start_territory()

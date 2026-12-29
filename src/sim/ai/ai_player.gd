@@ -19,6 +19,7 @@ const SHORTCUT_REACH: int = 7
 const SPARE_SETTLERS: int = 4
 ## So viele Soldaten sammeln sich im Seekrieg, ehe neue Posten entstehen.
 const WAR_RESERVE: int = 8
+const NO_MATTER: int = 1000
 const MAX_IDLE_FORESTERS: int = 2
 ## Jeder Abschnitt braucht einen Träger; weniger Flaggen sparen Leute.
 const FLAG_SPACING: int = 3
@@ -94,6 +95,9 @@ func step() -> void:
 	if _turn % TIDY_TURN == 0 and _tidy():
 		return
 	if _turn % SCOUT_TURN == 0 and _lacks_vein() and _prospect():
+		return
+	if _turn % SEA_TURN == 0 and not _sea.is_needed() and _is_cut_off():
+		_take_to_the_sea()
 		return
 	if _turn % SEA_TURN == 0 and _sea.is_needed() and _sea.step(
 			_sites.own_houses().size(), _can_settle(), _is_at_war() and _sites.known_enemies().is_empty()):
@@ -410,6 +414,28 @@ func _build_shortcut() -> bool:
 #region Kampf
 
 
+## Lange Krieg, und noch nie war ein Gegner zu Fuß erreichbar.
+func _is_cut_off() -> bool:
+	return _last_fight == 0 and _raid.is_empty() and _sim.tick - _born >= _rules.levels[level].peace_ticks + _rules.cut_off_ticks
+
+
+func _take_to_the_sea() -> void:
+	_sea.is_cut_off = true
+	_steps = _plan.island_steps
+	_sim.queue(SimCommand.setting(K.SET_SHIPS, player, &"", _rules.island_ships))
+
+
+## Weder Waffen noch Erz: Neue Soldaten wird es nicht geben.
+func _is_spent() -> bool:
+	for id: StringName in [&"eisenerz", &"eisen"] as Array[StringName]:
+		if _houses.stored(player, _data.ware_index(id)) > 0:
+			return false
+	if _houses.stored(player, _data.ware_index(&"schwert")) > 0 and _houses.stored(player, _data.ware_index(&"schild")) > 0:
+		return false
+	return not _sites.own_houses().any(func(building: Building) -> bool:
+		return building.type == &"eisenmine" and not building.exhausted)
+
+
 func _is_at_war() -> bool:
 	return _sim.tick - _born >= _rules.levels[level].peace_ticks
 
@@ -468,7 +494,7 @@ func _gather_soldiers() -> bool:
 	var since: int = maxi(maxi(_last_fight, _last_gather), _born + _rules.levels[level].peace_ticks)
 	if _sim.tick - since < _rules.gather_ticks or _spare_soldiers() > WAR_RESERVE:
 		return false
-	var post: Building = _sites.spare_post(_rules.gather_loss)
+	var post: Building = _sites.spare_post(NO_MATTER if _is_spent() else _rules.gather_loss)
 	if post == null:
 		return false
 	_sim.queue(SimCommand.create(K.DEMOLISH, player, post.node))
@@ -529,14 +555,16 @@ func _needed_against(target: Building) -> int:
 	var rules: AiRules.Level = _rules.levels[level]
 	var calm: int = maxi(0, _sim.tick - maxi(_last_fight, _born + rules.peace_ticks))
 	# Langes Belauern bringt nichts: Mit der Zeit genügen weniger Leute.
-	return maxi(Military.ceili_div(guess, 2), Military.ceili_div(guess * rules.attack_percent, 100) - calm / rules.patience_ticks)
+	# Wer keinen Nachschub mehr bekommt, wagt am Ende alles.
+	var least: int = 1 if calm > _rules.cut_off_ticks and _is_spent() else Military.ceili_div(guess, 2)
+	return maxi(least, Military.ceili_div(guess * rules.attack_percent, 100) - calm / rules.patience_ticks)
 
 
 #endregion
 
 
 func to_array() -> Array:
-	return [player, level, _rng.state, _born, _turn, _waiting, _failures, _guesses, _raid, _last_fight, _scout_flag, _sea.goal, _last_gather]
+	return [player, level, _rng.state, _born, _turn, _waiting, _failures, _guesses, _raid, _last_fight, _scout_flag, _sea.goal, _last_gather, _sea.is_cut_off]
 
 
 ## Zustand eines Gegners, der erst jetzt in die Partie einsteigt.
@@ -557,4 +585,7 @@ static func from_array(sim: GameSim, source: Array) -> AiPlayer:
 	brain._scout_flag = source[10]
 	brain._sea.goal = source[11]
 	brain._last_gather = source[12]
+	if source[13]:
+		brain._sea.is_cut_off = true
+		brain._steps = brain._plan.island_steps
 	return brain

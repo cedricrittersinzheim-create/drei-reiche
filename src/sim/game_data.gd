@@ -785,6 +785,7 @@ func _parse_ai(source: Dictionary) -> void:
 	ai.max_colonies = _integer(source, "max_colonies", "ai", 0, 100)
 	ai.colony_houses = _integer(source, "colony_houses", "ai", 0, 1000)
 	ai.island_border = _integer(source, "island_border", "ai", 0, max_level)
+	ai.cut_off_ticks = _integer(source, "cut_off_ticks", "ai", 1, 1000000)
 	ai.gather_loss = _integer(source, "gather_loss", "ai", 0, 1000)
 	ai.gather_ticks = _integer(source, "gather_ticks", "ai", 1, 1000000)
 	ai.island_posts = _integer(source, "island_posts", "ai", 1, 1000)

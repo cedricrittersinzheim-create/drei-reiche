@@ -55,6 +55,35 @@ func test_raids_across_the_sea() -> void:
 	check_eq(sim.shipping.voyages.values().back().goal, enemy.id, "Auf das bekannte Ziel")
 
 
+func test_takes_to_the_sea_when_cut_off() -> void:
+	var sim: GameSim = _islander(true)
+	sim.map.landscape = WorldMap.Landscape.MIXED
+	sim.ai.clear()
+	sim.add_ai(0, 2)
+	var brain: AiPlayer = sim.ai[0]
+	_run(sim, 200)
+	check(not brain._sea.is_needed(), "Zuerst zu Fuß")
+	sim.tick += sim.data.ai.levels[2].peace_ticks + sim.data.ai.cut_off_ticks
+	_until(sim, 1200, func() -> bool: return brain._sea.is_needed(), "Kein Gegner in Reichweite")
+	_run(sim, 1)
+	check_eq(sim.transport.houses.settings[0].ships, sim.data.ai.island_ships, "Die Werft bekommt Aufträge")
+	check(brain._steps.has(&"hafen"), "Ein Hafen gehört nun zum Plan")
+	_check_reload(sim, "Abgeschnitten", 600)
+
+
+func test_dares_everything_without_iron() -> void:
+	var sim: GameSim = _islander(true)
+	var brain: AiPlayer = sim.ai[0]
+	var target: Building = sim.transport.houses.main_storage(1)
+	sim.tick = brain._born + sim.data.ai.levels[2].peace_ticks + 100 * sim.data.ai.levels[2].patience_ticks
+	check(not brain._is_spent(), "Eisen ist noch da")
+	check(brain._needed_against(target) > 1, "Dann bleibt es bei der halben Besatzung")
+	for id: StringName in [&"eisen", &"eisenerz", &"schwert"] as Array[StringName]:
+		_hq(sim).stock[sim.data.ware_index(id)] = 0
+	check(brain._is_spent(), "Kein Nachschub mehr")
+	check_eq(brain._needed_against(target), 1, "Der letzte Soldat zieht los")
+
+
 func test_empties_a_spare_post_for_the_raid() -> void:
 	var sim: GameSim = _islander(true)
 	sim.vision[0].explored.fill(1)

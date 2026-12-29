@@ -11,6 +11,8 @@ const MOUNTAIN_VALUE: int = 2
 var player: int
 ## Ausgesuchter Platz für den nächsten Hafen; so lange wird dafür gespart.
 var goal: int = HexGrid.NONE
+## Auch ohne Inselkarte liegt der Gegner jenseits des Wassers: Zu Fuß kam es nie zum Kampf.
+var is_cut_off: bool = false
 
 var _sim: GameSim
 var _rules: AiRules
@@ -24,9 +26,9 @@ func _init(sim: GameSim, for_player: int) -> void:
 	_houses = sim.transport.houses
 
 
-## Nur dort lohnt der Aufwand; die Landschaft kennt jeder aus dem Hauptmenü.
+## Nur dann lohnt der Aufwand; die Landschaft kennt jeder aus dem Hauptmenü.
 func is_needed() -> bool:
-	return _sim.map.landscape == WorldMap.Landscape.ISLANDS
+	return is_cut_off or _sim.map.landscape == WorldMap.Landscape.ISLANDS
 
 
 ## Gibt höchstens eine Fahrt in Auftrag. houses: Größe des Reichs.
