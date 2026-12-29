@@ -9,6 +9,8 @@ signal build_mode_changed(active: bool)
 signal tool_changed
 signal hover_changed(node: int)
 signal house_selected
+## Ein Klick mit einem Werkzeug; accepted: ob dort etwas geschehen kann.
+signal tool_used(accepted: bool)
 
 const PLAYER: int = 0
 const CLICK_TOLERANCE: float = 6.0
@@ -356,6 +358,11 @@ func _mouse_button(event: InputEventMouseButton) -> void:
 				_use_tool(event.shift_pressed)
 
 
+## Gibt es ein Werkzeug, Fenster oder den Baumodus zu verlassen?
+func can_step_back() -> bool:
+	return tool != Tool.NONE or build_mode or selected_house != 0
+
+
 ## Bricht erst die angefangene Straße ab, dann das Werkzeug.
 func _step_back() -> void:
 	if road_start != HexGrid.NONE:
@@ -368,6 +375,8 @@ func _step_back() -> void:
 func _use_tool(shift: bool) -> void:
 	if target_node == HexGrid.NONE:
 		return
+	if tool != Tool.NONE:
+		tool_used.emit(target_reason == BuildRules.Reason.OK)
 	match tool:
 		Tool.FLAG:
 			give_order(SimCommand.Kind.PLACE_FLAG, target_node)
@@ -401,7 +410,7 @@ func _key(event: InputEvent) -> void:
 		select_tool(Tool.DEMOLISH)
 	elif event.is_action("kamera_start"):
 		camera_rig.look_at_point(start_position())
-	elif event.is_action("abbrechen") and (tool != Tool.NONE or build_mode or selected_house != 0):
+	elif event.is_action("abbrechen") and can_step_back():
 		if selected_house != 0:
 			select_house(0)
 		elif tool != Tool.NONE:

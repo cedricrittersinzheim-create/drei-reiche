@@ -5,6 +5,9 @@ extends CanvasLayer
 signal save_requested
 signal load_requested
 signal menu_requested
+signal message_shown(is_error: bool)
+## 1 = gewonnen, -1 = verloren.
+signal decided(outcome: int)
 
 const SIZE_TABS: Array[Array] = [
 	[BuildRules.BuildClass.SMALL, "Klein"],
@@ -51,10 +54,12 @@ var _result_title: Label
 var _result_text: Label
 ## Die Partie ist entschieden und das Ergebnis schon gezeigt.
 var _is_decided: bool = false
+var _menu: GameMenu
+var _tutorial: Tutorial = null
 var _active_tab: int = BuildRules.BuildClass.SMALL
 
 
-func setup(view: GameView, runner: SimRunner, visuals: VisualConfig) -> void:
+func setup(view: GameView, runner: SimRunner, visuals: VisualConfig, settings: UserSettings) -> void:
 	_view = view
 	_runner = runner
 	_root.theme = UiTheme.create()
@@ -71,6 +76,7 @@ func setup(view: GameView, runner: SimRunner, visuals: VisualConfig) -> void:
 	_create_economy_panel()
 	_create_house_panel()
 	_create_result_panel()
+	_create_menu(settings)
 	_is_decided = _outcome() != 0
 	_view.build_mode_changed.connect(_on_build_mode_changed)
 	_view.tool_changed.connect(_on_tool_changed)
@@ -115,13 +121,9 @@ func _create_top_bar() -> void:
 	_stock.mouse_filter = Control.MOUSE_FILTER_STOP
 	row.add_child(_stock)
 	row.add_child(VSeparator.new())
-	var save_button: Button = UiTheme.button("Speichern", func() -> void: save_requested.emit())
-	save_button.tooltip_text = "Schnellspeichern (F5)"
-	row.add_child(save_button)
-	var load_button: Button = UiTheme.button("Laden", func() -> void: load_requested.emit())
-	load_button.tooltip_text = "Schnellspielstand laden (F9)"
-	row.add_child(load_button)
-	row.add_child(UiTheme.button("Hauptmenü", func() -> void: menu_requested.emit()))
+	var menu_button: Button = UiTheme.button("Menü", _toggle_menu)
+	menu_button.tooltip_text = "Speichern, laden, Lautstärke, Einführung und Tasten (Esc)"
+	row.add_child(menu_button)
 
 
 func _create_build_panel() -> void:
@@ -298,6 +300,7 @@ func show_message(text: String, is_error: bool = false) -> void:
 	tween.tween_interval(MESSAGE_SECONDS)
 	tween.tween_property(panel, "modulate:a", 0.0, 0.6)
 	tween.tween_callback(panel.queue_free)
+	message_shown.emit(is_error)
 
 
 func _create_tooltip() -> void:
@@ -367,6 +370,38 @@ func _create_house_panel() -> void:
 	_house.setup(_view)
 
 
+func _create_menu(settings: UserSettings) -> void:
+	_menu = GameMenu.new()
+	_root.add_child(_menu)
+	_menu.setup(settings)
+	_menu.save_requested.connect(save_requested.emit)
+	_menu.load_requested.connect(load_requested.emit)
+	_menu.menu_requested.connect(menu_requested.emit)
+	_menu.tutorial_requested.connect(start_tutorial)
+
+
+func _toggle_menu() -> void:
+	_menu.visible = not _menu.visible
+	_menu.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+
+
+## Zeigt die Einführung unten links; eine laufende beginnt von vorn.
+func start_tutorial() -> void:
+	if _tutorial != null:
+		_tutorial.close()
+	_tutorial = Tutorial.new()
+	_root.add_child(_tutorial)
+	_tutorial.setup(_view, {
+		"build": _build_toggle, "economy": _economy_toggle, "economy_panel": _economy, "fast": _speed_buttons[4],
+		"road": _tool_buttons[GameView.Tool.ROAD], "flag": _tool_buttons[GameView.Tool.FLAG], "geologist": _tool_buttons[GameView.Tool.GEOLOGIST],
+	})
+	_tutorial.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 12)
+	_tutorial.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_tutorial.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_tutorial.step_done.connect(message_shown.emit.bind(false))
+	_tutorial.closed.connect(func() -> void: _tutorial = null)
+
+
 func _create_result_panel() -> void:
 	_result = PanelContainer.new()
 	_root.add_child(_result)
@@ -399,6 +434,7 @@ func _check_outcome() -> void:
 	if _is_decided or outcome == 0:
 		return
 	_is_decided = true
+	decided.emit(outcome)
 	_result_title.text = "Sieg!" if outcome > 0 else "Niederlage"
 	_result_text.text = "Kein anderes Reich hält noch Land." if outcome > 0 else "Dein letztes Gebiet ist gefallen."
 	_result_text.text += "\nSpielzeit %s, gefallene Soldaten: %d" % [_clock.text, _view.sim.military.fallen[GameView.PLAYER]]
@@ -587,6 +623,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		load_requested.emit()
 	elif event.is_action("warenliste"):
 		_toggle_economy()
+	elif event.is_action("abbrechen") and (_menu.visible or not _view.can_step_back()):
+		_toggle_menu()
 	elif event.is_action("leistung"):
 		_performance.visible = not _performance.visible
 	elif event.is_action("entwickler"):

@@ -10,6 +10,8 @@ var library: AssetLibrary = AssetLibrary.new()
 var view: GameView = null
 var hud: Hud = null
 var runner: SimRunner = null
+var settings: UserSettings
+var sounds: SoundBoard = null
 
 var _menu: MainMenu = null
 var _since_autosave: float = 0.0
@@ -24,6 +26,10 @@ func _ready() -> void:
 	if not errors.is_empty():
 		_show_data_errors(errors)
 		return
+	settings = UserSettings.load_or_default()
+	sounds = SoundBoard.new()
+	add_child(sounds)
+	sounds.setup(settings)
 	show_menu()
 
 
@@ -32,10 +38,11 @@ func show_menu(status: String = "") -> void:
 	_close_menu()
 	_menu = MainMenu.new()
 	add_child(_menu)
-	_menu.setup(data)
+	_menu.setup(data, settings)
 	_menu.show_status(status)
 	_menu.new_game_requested.connect(start_new_game)
 	_menu.load_requested.connect(load_game)
+	_menu.tutorial_requested.connect(start_tutorial)
 
 
 ## level: Schwierigkeitsgrad aller Gegner; -1 = sie bleiben untätig, für Tests und Bilder.
@@ -47,6 +54,12 @@ func start_new_game(seed_value: int, size: int, players: int, level: int = -1, p
 			sim.add_ai(player, level)
 	open_game(sim)
 	hud.show_message("Karte mit Startwert %d" % seed_value)
+
+
+## Ruhige Partie ohne Gegner, in der die Einführung läuft.
+func start_tutorial() -> void:
+	open_game(GameSim.new_game(data, Tutorial.MAP_SEED, Tutorial.MAP_SIZE, 1))
+	hud.start_tutorial()
 
 
 func load_game(slot: String) -> void:
@@ -80,7 +93,13 @@ func open_game(sim: GameSim) -> void:
 	view.runner = runner
 	hud = Hud.new()
 	add_child(hud)
-	hud.setup(view, runner, visuals)
+	hud.setup(view, runner, visuals, settings)
+	var world_sound: WorldSound = WorldSound.new()
+	view.add_child(world_sound)
+	world_sound.setup(view, runner, sounds)
+	view.tool_used.connect(func(accepted: bool) -> void: sounds.play("setzen" if accepted else "verboten"))
+	hud.message_shown.connect(func(is_error: bool) -> void: sounds.play("warnung" if is_error else "meldung"))
+	hud.decided.connect(func(outcome: int) -> void: sounds.play("sieg" if outcome > 0 else "niederlage"))
 	hud.save_requested.connect(save_game.bind(SaveGame.QUICK_SLOT))
 	hud.load_requested.connect(func() -> void: load_game.call_deferred(SaveGame.QUICK_SLOT))
 	hud.menu_requested.connect(func() -> void: show_menu.call_deferred())

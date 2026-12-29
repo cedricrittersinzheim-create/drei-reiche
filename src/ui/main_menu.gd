@@ -4,6 +4,7 @@ extends CanvasLayer
 
 signal new_game_requested(seed_value: int, size: int, players: int, level: int, peoples: Array[StringName], landscape: int)
 signal load_requested(slot: String)
+signal tutorial_requested
 
 var _seed: LineEdit
 var _size: OptionButton
@@ -17,7 +18,7 @@ var _about: Label
 var _data: GameData
 
 
-func setup(data: GameData) -> void:
+func setup(data: GameData, settings: UserSettings) -> void:
 	_data = data
 	var background: ColorRect = ColorRect.new()
 	background.color = Color("1d1712")
@@ -31,13 +32,13 @@ func setup(data: GameData) -> void:
 	center.add_child(panel)
 	var column: VBoxContainer = VBoxContainer.new()
 	column.custom_minimum_size.x = 440.0
-	column.add_theme_constant_override("separation", 12)
+	column.add_theme_constant_override("separation", 9)
 	panel.add_child(column)
 	var icon: TextureRect = TextureRect.new()
 	icon.texture = preload("res://assets/icons/app_icon.svg")
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.custom_minimum_size.y = 110.0
+	icon.custom_minimum_size.y = 80.0
 	column.add_child(icon)
 	var title: Label = UiTheme.label("Drei Reiche", 44, UiTheme.OCHRE)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -85,8 +86,14 @@ func setup(data: GameData) -> void:
 	column.add_child(_about)
 	_explain()
 	column.add_child(UiTheme.button("Neues Spiel", _start))
+	var tutorial: Button = UiTheme.button("Einführung", func() -> void: tutorial_requested.emit())
+	tutorial.tooltip_text = "Eine ruhige Partie ohne Gegner, in der dir jeder Schritt erklärt wird."
+	column.add_child(tutorial)
 	column.add_child(_load_button("Spielstand laden", SaveGame.QUICK_SLOT))
 	column.add_child(_load_button("Automatische Sicherung laden", SaveGame.AUTO_SLOT))
+	var sound: SoundSettings = SoundSettings.new()
+	column.add_child(sound)
+	sound.setup(settings)
 	# Im Browser schließt man den Tab.
 	if not OS.has_feature("web"):
 		column.add_child(UiTheme.button("Beenden", func() -> void: get_tree().quit()))

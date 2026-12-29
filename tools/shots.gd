@@ -2,7 +2,7 @@ extends SceneTree
 ## Startet das echte Spiel, bedient es über Eingabeereignisse und legt Bilder ab.
 ## Aufruf: godot --path . -s tools/shots.gd -- Zielordner [Szene ...]
 ## Szenen: menue uebersicht baumodus vorschau strasse waren bauen siedlung industrie berg felder wirtschaft nebel nah gegner
-##         militaer kampf sieg hafen see expedition inseln nebelfjord sonnenau
+##         militaer kampf sieg hafen see expedition inseln nebelfjord sonnenau einfuehrung spielmenue
 
 const STARTERS: Array[StringName] = [&"holzfaeller", &"foerster", &"saegewerk", &"steinmetz", &"lagerhaus"]
 const INDUSTRY: Array[StringName] = [
@@ -23,7 +23,7 @@ func _run() -> void:
 	_folder = arguments[0]
 	var scenes: PackedStringArray = arguments.slice(1)
 	if scenes.is_empty():
-		scenes = ["menue", "uebersicht", "baumodus", "vorschau", "strasse", "waren", "bauen", "siedlung", "industrie", "berg", "felder", "wirtschaft", "nebel", "nah", "militaer", "kampf", "sieg", "gegner", "hafen", "see", "expedition", "inseln", "nebelfjord", "sonnenau"]
+		scenes = ["menue", "uebersicht", "baumodus", "vorschau", "strasse", "waren", "bauen", "siedlung", "industrie", "berg", "felder", "wirtschaft", "nebel", "nah", "militaer", "kampf", "sieg", "gegner", "hafen", "see", "expedition", "inseln", "nebelfjord", "sonnenau", "einfuehrung", "spielmenue"]
 	_main = (load("res://src/app/main.tscn") as PackedScene).instantiate()
 	root.add_child(_main)
 	await _frames(3)
@@ -43,6 +43,13 @@ func _scene(scene: String) -> void:
 	if scene == "menue":
 		_main.show_menu()
 		return
+	if scene == "einfuehrung":
+		_main.start_tutorial()
+		_main.view.camera_rig.edge_scrolling = false
+		_main.view.set_build_mode(true)
+		_main.view.camera_rig.yaw = 0.3
+		await _frames(40)
+		return
 	_main.start_new_game(2024, 96, 2)
 	_main.view.camera_rig.edge_scrolling = false
 	var rig: CameraRig = _main.view.camera_rig
@@ -51,6 +58,8 @@ func _scene(scene: String) -> void:
 			_main.view.set_reveal_all(true)
 			rig.distance = 80.0
 			rig.target += Vector3(14.0, 0.0, 8.0)
+		"spielmenue":
+			_press(KEY_ESCAPE)
 		"baumodus":
 			_press(KEY_SPACE)
 			rig.distance = 34.0
