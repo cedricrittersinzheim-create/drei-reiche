@@ -5,7 +5,7 @@ config_version=5
 
 config/name="Drei Reiche"
 config/description="Aufbauspiel mit einzelnen Waren, echten Wegen und drei Völkern."
-config/version="0.7.0"
+config/version="1.0.0"
 run/main_scene="res://src/app/main.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
 config/icon="res://assets/icons/app_icon.svg"

@@ -15,9 +15,14 @@ const LEVELS: Array[Array] = [
 	[0.55, Viewport.MSAA_DISABLED, 0],
 ]
 
+## Ohne Schatten rechnet der Browser-Renderer die Sonne im selben Durchgang wie
+## das Umgebungslicht und mischt sie schwächer; gemessen an gleichen Bildern.
+const SHADOWLESS_BOOST: float = 3.2
+
 var level: int = 0
 
 var _sun: DirectionalLight3D
+var _sun_energy: float
 var _warmup: float = WARMUP_SECONDS
 var _elapsed: float = 0.0
 var _frames: int = 0
@@ -26,6 +31,7 @@ var _last_usec: int = 0
 
 func setup(sun: DirectionalLight3D) -> void:
 	_sun = sun
+	_sun_energy = sun.light_energy
 	_last_usec = Time.get_ticks_usec()
 	_apply()
 
@@ -67,5 +73,7 @@ func _apply() -> void:
 	viewport.msaa_3d = LEVELS[level][1]
 	var shadow_size: int = LEVELS[level][2]
 	_sun.shadow_enabled = shadow_size > 0
+	var is_dimmed: bool = shadow_size == 0 and RenderingServer.get_current_rendering_method() == "gl_compatibility"
+	_sun.light_energy = _sun_energy * (SHADOWLESS_BOOST if is_dimmed else 1.0)
 	if shadow_size > 0:
 		RenderingServer.directional_shadow_atlas_set_size(shadow_size, true)

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Lädt Godot und die Web-Exportvorlagen (für GitHub Actions) mit Prüfsumme.
+# Lädt Godot und die Exportvorlagen für Browser, Windows und Linux (für GitHub Actions) mit Prüfsumme.
 # Aufruf: tools/install_godot.sh Zielordner [--templates]
 set -euo pipefail
 VERSION="4.7.2"
@@ -19,6 +19,6 @@ if [[ "${2:-}" == "--templates" ]]; then
 	fetch "$TEMPLATES"
 	FOLDER="$HOME/.local/share/godot/export_templates/$VERSION.stable"
 	mkdir -p "$FOLDER"
-	unzip -oqj "$TEMPLATES" 'templates/web_nothreads_*' templates/version.txt -d "$FOLDER"
+	unzip -oqj "$TEMPLATES" 'templates/web_nothreads_*' 'templates/windows_release_x86_64*' templates/linux_release.x86_64 templates/version.txt -d "$FOLDER"
 	rm "$TEMPLATES"
 fi

@@ -35,6 +35,23 @@ jobs:
         with:
           path: build/web
 
+  desktop-versionen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: tools/install_godot.sh "$RUNNER_TEMP/godot" --templates
+      - run: tools/build_desktop.sh
+        env:
+          GODOT: ${{ runner.temp }}/godot/godot
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DreiReiche-Windows
+          path: build/windows
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DreiReiche-Linux
+          path: build/linux
+
   veroeffentlichen:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: [tests, browser-version]

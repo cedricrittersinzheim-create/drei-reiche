@@ -19,6 +19,13 @@ const PIER_END: float = 0.7
 const DECK_WARES: int = 6
 ## Über so viele Kanten rundet sich der Kurs.
 const TURN: float = 0.75
+## Rauch arbeitender Betriebe: Ballen je Schornstein, Lebensdauer in Takten, Steighöhe.
+const SMOKE_PUFFS: int = 5
+const SMOKE_TICKS: float = 70.0
+const SMOKE_RISE: float = 1.9
+const SMOKE_SIZE: float = 0.26
+const SMOKE_COLOR: Color = Color(0.86, 0.85, 0.83)
+const SOOT_COLOR: Color = Color(0.42, 0.40, 0.39)
 
 
 class Layer:
@@ -86,6 +93,8 @@ func refresh(fraction: float) -> void:
 			_draw_material(building)
 		if _is_visible(building.node):
 			_draw_waterfront(building)
+			if building.phase == Building.Phase.DONE and building.product != Building.NOTHING:
+				_draw_smoke(building, fraction)
 	for ship: Ship in _sim.shipping.ships.values():
 		if _is_visible(ship.node()):
 			_draw_ship(ship, fraction)
@@ -275,6 +284,22 @@ func _draw_waterfront(building: Building) -> void:
 		var place: Vector3 = _pier_point(from + along * maxf(length * 0.5, 2.2))
 		var stage: int = 1 + building.cycles * 3 / def.work.ship_parts
 		_draw(AssetLibrary.styled("hull_%d" % mini(stage, 3), style), Transform3D(facing, place + Vector3(0.0, 0.25, 0.0)), _visuals.player_colors[building.player])
+
+
+## Wo gerade gearbeitet wird, raucht es. Der Rauch folgt dem Takt der Simulation.
+func _draw_smoke(building: Building, fraction: float) -> void:
+	var spot: Vector3 = AssetLibrary.smoke_spot(building.type, _transport.houses.peoples[building.player])
+	if spot == Vector3.INF:
+		return
+	var origin: Vector3 = _space.node_position(building.node) + Basis(Vector3.UP, ObjectView.DOOR_YAW) * spot
+	var is_sooty: bool = building.type == &"eisenschmelze" or building.type == &"koehlerei" or building.type == &"waffenschmiede"
+	var color: Color = SOOT_COLOR if is_sooty else SMOKE_COLOR
+	for i: int in SMOKE_PUFFS:
+		var age: float = fposmod((_sim.tick + fraction + building.id * 13) / SMOKE_TICKS + float(i) / SMOKE_PUFFS, 1.0)
+		var drift: Vector3 = Vector3(0.5, 0.0, 0.3) * age * age + Vector3(sin(age * 9.0 + i), 0.0, cos(age * 7.0 + i)) * 0.05
+		var size: float = SMOKE_SIZE * sqrt(age) * sqrt(1.0 - age) * 2.0
+		var pose: Basis = Basis(Vector3.UP, i * 1.3 + age * 2.0).scaled(Vector3.ONE * maxf(size, 0.01))
+		_draw("smoke", Transform3D(pose, origin + Vector3.UP * SMOKE_RISE * age + drift), color)
 
 
 func _pier_point(place: Vector3) -> Vector3:

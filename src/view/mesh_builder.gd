@@ -100,6 +100,27 @@ func roof(center: Vector3, size: Vector3, color: Color, gable: Color) -> void:
 	quad(a, b, c, d, gable)
 
 
+## Satteldach aus überlappenden Reihen, jede etwas anders getönt, mit Firstbalken.
+func shingled_roof(center: Vector3, size: Vector3, rows: int, color: Color, gable: Color, ridge: Color) -> void:
+	roof(center, size, color, gable)
+	var h: Vector3 = size * 0.5
+	var out: Vector3 = Vector3(0.0, h.z, size.y).normalized() * 0.045
+	for side: float in [-1.0, 1.0]:
+		var lift: Vector3 = Vector3(0.0, out.y, out.z * side)
+		for i: int in rows:
+			var low: float = float(i) / rows
+			var high: float = float(i + 1) / rows
+			var tone: float = 0.90 + 0.13 * (SimRng.hash3(i, int(side), rows) % 100) / 100.0 + 0.05 * (i % 2)
+			var shade: Color = Color(color.r * tone, color.g * tone, color.b * tone, color.a)
+			var bottom: Vector3 = center + Vector3(0.0, size.y * low, h.z * (1.0 - low) * side)
+			var top: Vector3 = center + Vector3(0.0, size.y * high, h.z * (1.0 - high) * side)
+			var left: Vector3 = Vector3(-(h.x + 0.02) * side, 0.0, 0.0)
+			quad(bottom + left + lift, top + left + lift * 0.3, top - left + lift * 0.3, bottom - left + lift, shade)
+			# Stirnkante der Reihe
+			quad(bottom + left, bottom + left + lift, bottom - left + lift, bottom - left, shade * Color(0.7, 0.7, 0.7, 1.0))
+	box(center + Vector3(0.0, size.y + 0.01, 0.0), Vector3(size.x + 0.08, 0.09, 0.12), ridge)
+
+
 ## Unregelmäßige Kugel für Laub und Felsen. Kantige Körper erhalten
 ## Flächennormalen, weiche Körper radiale Normalen.
 func blob(center: Vector3, radius: Vector3, detail: int, roughness: float, seed_value: int, low: Color, high: Color, faceted: bool) -> void:

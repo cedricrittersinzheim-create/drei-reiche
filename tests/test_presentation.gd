@@ -75,6 +75,24 @@ func test_strikes_once_per_swing_at_any_speed() -> void:
 		check(heard in [19, 20], "%d Takte je Bild: %d Schläge" % [steps, heard])
 
 
+func test_working_houses_smoke() -> void:
+	await _open()
+	_main.start_new_game(2024, 64, 1)
+	var sim: GameSim = _main.view.sim
+	var houses: Array[Building] = [SettlementBuilder.add(sim, 0, &"baeckerei", true), SettlementBuilder.add(sim, 0, &"saegewerk", true)]
+	await _frames(2)
+	check_eq(_main.view._traffic.drawn("smoke"), 0, "Ruhende Betriebe rauchen nicht")
+	for house: Building in houses:
+		house.product = sim.data.ware_index(&"brot")
+	await _frames(2)
+	check_eq(_main.view._traffic.drawn("smoke"), TrafficView.SMOKE_PUFFS, "Nur der Backofen raucht")
+	for people: GameData.PeopleDef in sim.data.peoples:
+		for id: StringName in people.buildings:
+			if AssetLibrary.smoke_spot(id, people.id) != Vector3.INF:
+				check(people.buildings[id].work != null and people.buildings[id].work.is_indoor(), "%s arbeitet im Haus" % id)
+	await _close()
+
+
 func test_volume_is_applied_and_kept() -> void:
 	await _open()
 	var sliders: SoundSettings = _main.find_children("*", "SoundSettings", true, false)[0]

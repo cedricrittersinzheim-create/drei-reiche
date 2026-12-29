@@ -115,6 +115,8 @@ func _placeholder(key: String, style: StringName = &"") -> Mesh:
 			_carrier(builder)
 		"donkey":
 			_donkey(builder)
+		"smoke":
+			_smoke(builder)
 		"source":
 			_source(builder)
 		"sink":
@@ -195,13 +197,13 @@ static func _bend(color: Color, amount: float) -> Color:
 
 func _fir(b: MeshBuilder, far: bool) -> void:
 	b.cone(Vector3.ZERO, 0.7, 0.13, 0.09, 5, WOOD, WOOD)
-	var layers: int = 2 if far else 4
+	var layers: int = 3 if far else 4
 	var sides: int = 6 if far else 11
 	for i: int in layers:
 		var t: float = float(i) / layers
 		var low: Color = _bend(Color(0.16, 0.29, 0.19).lerp(Color(0.21, 0.37, 0.22), t), 0.15 + t * 0.5)
 		var high: Color = _bend(Color(0.28, 0.46, 0.27).lerp(Color(0.42, 0.58, 0.32), t), 0.4 + t * 0.6)
-		b.cone(Vector3(0.0, 0.42 + t * 2.0, 0.0), 1.15 - t * 0.25 + (0.7 if far else 0.0), 0.88 * (1.0 - t * 0.72), 0.0, sides, low, high)
+		b.cone(Vector3(0.0, 0.42 + t * 2.0, 0.0), 1.15 - t * 0.25 + (0.25 if far else 0.0), 0.88 * (1.0 - t * 0.72), 0.0, sides, low, high)
 
 
 func _leaf_tree(b: MeshBuilder, far: bool, clumps: int, size: float, low: Color, high: Color, bark: Color) -> void:
@@ -209,13 +211,24 @@ func _leaf_tree(b: MeshBuilder, far: bool, clumps: int, size: float, low: Color,
 	low = _bend(low, 0.35)
 	high = _bend(high, 0.9)
 	if far:
-		b.blob(Vector3(0.0, 1.75, 0.0), Vector3(0.85, 0.85, 0.85) * size, 1, 0.35, 5, low, high, false)
+		# Aus der Ferne genügt ein grober Umriss, aber derselbe wie von Nahem.
+		b.blob(Vector3(0.0, 1.95, 0.0), Vector3(0.74, 0.72, 0.74) * size, 0, 0.2, 9, low, high, false)
+		for i: int in 3:
+			var turn: float = TAU * i / 3 + 0.4
+			b.blob(Vector3(cos(turn) * 0.45 * size, 1.45, sin(turn) * 0.45 * size), Vector3(0.62, 0.52, 0.62) * size, 0, 0.2, 20 + i, low, high, false)
 		return
 	b.blob(Vector3(0.0, 1.95, 0.0), Vector3(0.74, 0.72, 0.74) * size, 1, 0.28, 9, low, high, false)
 	for i: int in clumps:
 		var angle: float = TAU * i / clumps + 0.4
 		var center: Vector3 = Vector3(cos(angle) * 0.50, 1.38 + 0.16 * (i % 3), sin(angle) * 0.50)
 		b.blob(center * Vector3(size, 1.0, size), Vector3(0.52, 0.44, 0.52) * size, 1, 0.3, 20 + i, low, high, false)
+
+
+## Rauchballen; die Farbe gibt die Ansicht vor.
+func _smoke(b: MeshBuilder) -> void:
+	b.team = true
+	b.blob(Vector3.ZERO, Vector3.ONE, 1, 0.25, 11, Color(0.80, 0.80, 0.80, 0.0), Color(1.0, 1.0, 1.0, 0.0), false)
+	b.team = false
 
 
 func _rocks(b: MeshBuilder, count: int) -> void:
@@ -537,14 +550,57 @@ func _house(b: MeshBuilder, size: Vector3, roof_height: float, roof_color: Color
 	b.box(Vector3(0.0, 0.0, 0.0), Vector3(size.x + 0.14, 0.42, size.z + 0.14), STONE)
 	b.box(Vector3(0.0, size.y * 0.5 + 0.2, 0.0), size, PLASTER)
 	for x: float in [-0.5, 0.0, 0.5]:
-		b.box(Vector3(x * size.x, size.y * 0.5 + 0.2, size.z * 0.5), Vector3(0.09, size.y, 0.07), WOOD)
-	b.roof(Vector3(0.0, size.y + 0.2, 0.0), Vector3(size.x + 0.36, roof_height, size.z + 0.42), roof_color, PLASTER * Color(0.85, 0.82, 0.78, 0.0))
+		for side: float in [-0.5, 0.5]:
+			b.box(Vector3(x * size.x, size.y * 0.5 + 0.2, size.z * side), Vector3(0.09, size.y, 0.07), WOOD)
+	_timber_frame(b, size)
+	b.shingled_roof(Vector3(0.0, size.y + 0.2, 0.0), Vector3(size.x + 0.36, roof_height, size.z + 0.42), 5, roof_color, PLASTER * Color(0.85, 0.82, 0.78, 0.0), WOOD)
 	b.box(Vector3(size.x * 0.25, 0.5, size.z * 0.5 + 0.02), Vector3(0.34, 0.64, 0.08), WOOD)
-	b.box(Vector3(-size.x * 0.25, size.y * 0.62 + 0.2, size.z * 0.5 + 0.02), Vector3(0.26, 0.26, 0.06), Color(0.24, 0.30, 0.36, 0.0))
+	b.box(Vector3(size.x * 0.25, 0.845, size.z * 0.5 + 0.03), Vector3(0.44, 0.07, 0.10), WOOD_LIGHT)
+	_window(b, Vector3(-size.x * 0.25, size.y * 0.62 + 0.2, size.z * 0.5 + 0.02), WOOD_LIGHT)
 	b.box(Vector3(-size.x * 0.28, size.y + roof_height * 0.85, -size.z * 0.18), Vector3(0.24, 0.62, 0.24), STONE)
+	b.box(Vector3(-size.x * 0.28, size.y + roof_height * 0.85 + 0.31, -size.z * 0.18), Vector3(0.31, 0.07, 0.31), STONE * Color(0.85, 0.85, 0.85, 0.0))
 	if tower:
 		b.box(Vector3(-size.x * 0.5, 1.25, 0.2), Vector3(0.95, 2.5, 0.95), STONE)
 		b.cone(Vector3(-size.x * 0.5, 2.5, 0.2), 0.95, 0.82, 0.0, 8, roof_color, roof_color)
+
+
+## Riegel und Streben des Fachwerks an Giebeln und Längsseiten.
+static func _timber_frame(b: MeshBuilder, size: Vector3) -> void:
+	for side: float in [-0.5, 0.5]:
+		b.box(Vector3(0.0, size.y + 0.16, size.z * side), Vector3(size.x + 0.04, 0.09, 0.08), WOOD)
+		for z: float in [-0.5, 0.5]:
+			b.box(Vector3(size.x * side, size.y * 0.5 + 0.2, size.z * z), Vector3(0.08, size.y, 0.08), WOOD)
+		b.box(Vector3(size.x * side, size.y * 0.58 + 0.2, 0.0), Vector3(0.05, 0.07, size.z), WOOD)
+		b.box(Vector3(size.x * side, size.y + 0.16, 0.0), Vector3(0.06, 0.09, size.z), WOOD)
+
+
+## Fenster mit Rahmen, Sprosse und Läden, Blick nach +Z.
+static func _window(b: MeshBuilder, center: Vector3, shutter: Color) -> void:
+	b.box(center, Vector3(0.30, 0.30, 0.05), WOOD)
+	b.box(center + Vector3(0.0, 0.0, 0.02), Vector3(0.23, 0.23, 0.05), Color(0.98, 0.80, 0.45, 0.0))
+	b.box(center + Vector3(0.0, 0.0, 0.03), Vector3(0.03, 0.23, 0.05), WOOD)
+	for x: float in [-0.21, 0.21]:
+		b.box(center + Vector3(x, 0.0, 0.01), Vector3(0.11, 0.31, 0.05), shutter)
+
+
+## Wo bei einem Betrieb Rauch aufsteigt, in Hauskoordinaten; Vector3.INF = nirgends.
+static func smoke_spot(id: StringName, people: StringName) -> Vector3:
+	match id:
+		&"eisenschmelze":
+			return Vector3(-1.35, 1.95, 0.1)
+		&"ziegelei":
+			return Vector3(-1.4, 0.95, -0.1)
+		&"koehlerei":
+			return Vector3(-1.05, 0.65, 0.35)
+		&"baeckerei", &"metzgerei", &"brauerei", &"schlosserei", &"waffenschmiede", &"muenzpraegerei":
+			# Alle stehen auf demselben mittleren Grundriss; der Schornstein hängt vom Baustil ab.
+			match people:
+				&"nebelfjord":
+					return Vector3(-0.53, 2.30, -0.26)
+				&"sonnenau":
+					return Vector3(-0.42, 1.80, -0.22)
+			return Vector3(-0.53, 2.22, -0.26)
+	return Vector3.INF
 
 
 ## Blockhaus: waagrechte Stämme, steiles Grasdach mit gekreuzten Giebelbrettern.
@@ -557,7 +613,7 @@ func _log_house(b: MeshBuilder, size: Vector3, roof_height: float, roof_color: C
 		var color: Color = LOG if i % 2 == 0 else LOG_DARK
 		b.box(Vector3(0.0, y, 0.0), Vector3(size.x + 0.20 * (i % 2), step * 0.98, size.z), color)
 		b.box(Vector3(0.0, y, 0.0), Vector3(size.x * 0.99, step * 0.98, size.z + 0.20 * (1 - i % 2)), color)
-	b.roof(Vector3(0.0, size.y + 0.2, 0.0), Vector3(size.x + 0.42, roof_height, size.z + 0.50), roof_color, LOG)
+	b.shingled_roof(Vector3(0.0, size.y + 0.2, 0.0), Vector3(size.x + 0.42, roof_height, size.z + 0.50), 4, roof_color, LOG, LOG_DARK)
 	var half: float = size.z * 0.5 + 0.25
 	var length: float = Vector2(half, roof_height).length()
 	for x: float in [-size.x * 0.5 - 0.22, size.x * 0.5 + 0.22]:
@@ -567,7 +623,7 @@ func _log_house(b: MeshBuilder, size: Vector3, roof_height: float, roof_color: C
 			b.box(Vector3(0.0, 0.16, 0.0), Vector3(0.06, length + 0.42, 0.10), WOOD_LIGHT)
 	b.transform = Transform3D.IDENTITY
 	b.box(Vector3(size.x * 0.25, 0.5, size.z * 0.5 + 0.10), Vector3(0.38, 0.66, 0.08), WOOD)
-	b.box(Vector3(-size.x * 0.25, size.y * 0.62 + 0.2, size.z * 0.5 + 0.10), Vector3(0.24, 0.20, 0.06), Color(0.95, 0.75, 0.38, 0.0))
+	_window(b, Vector3(-size.x * 0.25, size.y * 0.62 + 0.2, size.z * 0.5 + 0.10), LOG_DARK)
 	b.box(Vector3(-size.x * 0.28, size.y + roof_height * 0.75, -size.z * 0.18), Vector3(0.26, 0.60, 0.26), STONE)
 	if tower:
 		b.box(Vector3(-size.x * 0.5, 1.25, 0.2), Vector3(0.95, 2.5, 0.95), LOG)
@@ -591,7 +647,9 @@ func _clay_house(b: MeshBuilder, size: Vector3, accent: Color, tower: bool) -> v
 	b.box(Vector3(-size.x * 0.22, top + 0.22, -size.z * 0.15), Vector3(size.x * 0.40, 0.46, size.z * 0.48), CLAY_LIGHT)
 	b.box(Vector3(-size.x * 0.22, top + 0.46, -size.z * 0.15), Vector3(size.x * 0.46, 0.08, size.z * 0.54), CLAY)
 	b.box(Vector3(size.x * 0.25, 0.48, size.z * 0.5 + 0.03), Vector3(0.34, 0.70, 0.08), Color(0.25, 0.17, 0.11, 0.0))
-	b.box(Vector3(-size.x * 0.25, size.y * 0.62 + 0.2, size.z * 0.5 + 0.03), Vector3(0.16, 0.26, 0.06), Color(0.25, 0.17, 0.11, 0.0))
+	for x: float in [-0.36, -0.14]:
+		b.box(Vector3(size.x * x, size.y * 0.62 + 0.2, size.z * 0.5 + 0.03), Vector3(0.20, 0.32, 0.05), CLAY)
+		b.box(Vector3(size.x * x, size.y * 0.62 + 0.2, size.z * 0.5 + 0.045), Vector3(0.13, 0.25, 0.05), Color(0.25, 0.17, 0.11, 0.0))
 	# Sonnensegel in der Farbe des Gewerbes
 	b.transform = Transform3D(Basis(Vector3.RIGHT, 0.30), Vector3(size.x * 0.25, 1.02, size.z * 0.5 + 0.30))
 	b.box(Vector3.ZERO, Vector3(0.72, 0.04, 0.58), accent)
